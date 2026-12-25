@@ -6,42 +6,63 @@ struct DisclosureView: View {
     /// Raise this when the text changes, so everyone has to read it again.
     static let version = 1
 
+    @EnvironmentObject private var i18n: MobileI18n
     let onAccept: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    Text("Before you start")
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(i18n.t("disclosure.title"))
                         .font(.largeTitle.bold())
-                    section("What it does",
-                            "ProxyBridge sends the network traffic of this device through the SOCKS5 or HTTP proxies you add, using an iOS VPN connection. iOS asks you to allow it the first time you turn it on.")
-                    section("Your traffic",
-                            "Traffic you send through a proxy goes to that proxy, and whoever runs it can see it. Traffic you send direct goes straight to its destination. None of it is sent to us. Name lookups go to the DNS servers of your network, or to public ones if none can be found.")
-                    section("Data we collect",
-                            "None. ProxyBridge has no account, no analytics, no advertising and no tracking. Your proxies, passwords and rules stay on this device.")
-                    section("Sharing",
-                            "We do not sell, use or disclose any data to third parties.")
-                    section("Site names",
-                            "To match rules written for a domain, ProxyBridge reads the names in this device's DNS lookups while it is on. They are kept in memory only and are never stored or sent anywhere.")
-                    Link("Read the privacy policy", destination: Links.privacyPolicy)
+                        .foregroundStyle(PBTheme.textPrimary)
+                        .padding(.bottom, 4)
+
+                    section(i18n.t("disclosure.what.title"), i18n.t("disclosure.what.body"))
+                    section(i18n.t("disclosure.traffic.title"), i18n.t("disclosure.traffic.body"))
+                    section(i18n.t("disclosure.data.title"), i18n.t("disclosure.data.body"))
+                    section(i18n.t("disclosure.sharing.title"), i18n.t("disclosure.sharing.body"))
+                    section(i18n.t("disclosure.names.title"), i18n.t("disclosure.names.body"))
+
+                    Link(destination: Links.privacyPolicy) {
+                        HStack(spacing: 6) {
+                            Text(i18n.t("disclosure.policy"))
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(PBTheme.accent)
+                    }
+                    .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(24)
             }
+
             Button(action: onAccept) {
-                Text("Continue").frame(maxWidth: .infinity)
+                Text(i18n.t("disclosure.continue"))
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
+            .tint(PBTheme.accent)
             .controlSize(.large)
             .padding(24)
         }
+        .background(PBTheme.canvas.ignoresSafeArea())
     }
 
     private func section(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            Text(text).foregroundStyle(.secondary)
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(PBTheme.textPrimary)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(PBTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .warmCard(cornerRadius: 14, padding: 14)
     }
 }

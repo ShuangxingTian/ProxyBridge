@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../gui/profile/profile.h"
+#include "../profile/profile.h"
 #include "pbtest.h"
 
 static PBProfile g, h;     /* a profile is large (many rules x long host lists): keep them off the stack */

@@ -1,7 +1,13 @@
 package com.interceptsuite.proxybridge.ui;
 
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.view.View;
 import android.widget.TextView;
+
+import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 
 import com.interceptsuite.proxybridge.R;
 import com.interceptsuite.proxybridge.model.AppConfig;
@@ -31,9 +37,23 @@ public final class ProxiesFragment extends EditableListFragment<ProxyConfig> {
     }
 
     @Override
-    void bind(ProxyConfig proxy, TextView title, TextView subtitle) {
+    void bind(ProxyConfig proxy, int position, TextView title, TextView subtitle, TextView badge) {
+        Context context = requireContext();
         title.setText(proxy.displayName());
-        subtitle.setText(proxy.kind + ", " + proxy.host + ":" + proxy.port);
+        subtitle.setText(proxy.kind.name() + " · " + proxy.host + ":" + proxy.port);
+
+        if (position == 0) {
+            badge.setText(R.string.proxy_default_badge);
+            badge.setTextColor(ContextCompat.getColor(context, R.color.brand_on_primary_container));
+            ViewCompat.setBackgroundTintList(badge,
+                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.brand_primary_container)));
+        } else {
+            badge.setText(proxy.kind.name());
+            badge.setTextColor(ContextCompat.getColor(context, R.color.pill_direct_fg));
+            ViewCompat.setBackgroundTintList(badge,
+                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pill_direct_bg)));
+        }
+        badge.setVisibility(View.VISIBLE);
     }
 
     @Override

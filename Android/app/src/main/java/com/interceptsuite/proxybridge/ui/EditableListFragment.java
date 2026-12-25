@@ -10,7 +10,6 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
-import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -23,7 +22,7 @@ import com.interceptsuite.proxybridge.model.AppConfig;
 import java.util.Collections;
 import java.util.List;
 
-/** A screen with a list that can be added to, reordered by dragging and emptied by swiping. */
+/** A screen with a list of warm cards that can be added to, reordered by dragging, and deleted by swiping. */
 abstract class EditableListFragment<T> extends Fragment implements ConfigStore.Listener {
     private ConfigStore store;
     private RowAdapter<T> adapter;
@@ -39,7 +38,7 @@ abstract class EditableListFragment<T> extends Fragment implements ConfigStore.L
 
     abstract List<T> items(AppConfig config);
 
-    abstract void bind(T item, TextView title, TextView subtitle);
+    abstract void bind(T item, int position, TextView title, TextView subtitle, TextView badge);
 
     /** Opens the editor for the item, or for a new one when the item is null. */
     abstract void open(@Nullable T item);
@@ -78,7 +77,6 @@ abstract class EditableListFragment<T> extends Fragment implements ConfigStore.L
         adapter = new RowAdapter<>(items(store.config()), this::bind, this::open);
         RecyclerView list = view.findViewById(R.id.list);
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
-        list.addItemDecoration(new DividerItemDecoration(requireContext(), DividerItemDecoration.VERTICAL));
         list.setAdapter(adapter);
         new ItemTouchHelper(new Touch(view)).attachToRecyclerView(list);
         return view;
@@ -131,8 +129,13 @@ abstract class EditableListFragment<T> extends Fragment implements ConfigStore.L
         @Override
         public boolean onMove(@NonNull RecyclerView list, @NonNull RecyclerView.ViewHolder from,
                               @NonNull RecyclerView.ViewHolder to) {
-            Collections.swap(items(store.config()), from.getBindingAdapterPosition(), to.getBindingAdapterPosition());
-            adapter.notifyItemMoved(from.getBindingAdapterPosition(), to.getBindingAdapterPosition());
+            int fromPos = from.getBindingAdapterPosition();
+            int toPos = to.getBindingAdapterPosition();
+            if (fromPos == RecyclerView.NO_POSITION || toPos == RecyclerView.NO_POSITION) {
+                return false;
+            }
+            Collections.swap(items(store.config()), fromPos, toPos);
+            adapter.notifyItemMoved(fromPos, toPos);
             return true;
         }
 
@@ -140,11 +143,15 @@ abstract class EditableListFragment<T> extends Fragment implements ConfigStore.L
         public void clearView(@NonNull RecyclerView list, @NonNull RecyclerView.ViewHolder holder) {
             super.clearView(list, holder);
             change(config -> { });
+            refresh();
         }
 
         @Override
         public void onSwiped(@NonNull RecyclerView.ViewHolder holder, int direction) {
             int position = holder.getBindingAdapterPosition();
+            if (position == RecyclerView.NO_POSITION) {
+                return;
+            }
             T item = items(store.config()).get(position);
             change(config -> remove(config, item));
             adapter.notifyItemRemoved(position);

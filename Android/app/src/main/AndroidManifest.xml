@@ -22,6 +22,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ProxyBridge">
 
+        <!-- Persist per-app locale selected via AppCompatDelegate.setApplicationLocales across API 29-36 -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true">

@@ -13,20 +13,22 @@ import com.interceptsuite.proxybridge.R;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** A list of two-line rows. The list is the live one, so the adapter always shows its current content. */
+/** A list of rounded card rows with an optional semantic badge. */
 final class RowAdapter<T> extends RecyclerView.Adapter<RowAdapter.Holder> {
     interface Binder<T> {
-        void bind(T item, TextView title, TextView subtitle);
+        void bind(T item, int position, TextView title, TextView subtitle, TextView badge);
     }
 
     static final class Holder extends RecyclerView.ViewHolder {
         final TextView title;
         final TextView subtitle;
+        final TextView badge;
 
         Holder(View row) {
             super(row);
             title = row.findViewById(R.id.title);
             subtitle = row.findViewById(R.id.subtitle);
+            badge = row.findViewById(R.id.badge);
         }
     }
 
@@ -43,13 +45,19 @@ final class RowAdapter<T> extends RecyclerView.Adapter<RowAdapter.Holder> {
     @NonNull
     @Override
     public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_row, parent, false));
+        return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_card_row, parent, false));
     }
 
     @Override
     public void onBindViewHolder(@NonNull Holder holder, int position) {
-        binder.bind(items.get(position), holder.title, holder.subtitle);
-        holder.itemView.setOnClickListener(view -> onClick.accept(items.get(holder.getBindingAdapterPosition())));
+        holder.badge.setVisibility(View.GONE);
+        binder.bind(items.get(position), position, holder.title, holder.subtitle, holder.badge);
+        holder.itemView.setOnClickListener(view -> {
+            int pos = holder.getBindingAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION) {
+                onClick.accept(items.get(pos));
+            }
+        });
     }
 
     @Override

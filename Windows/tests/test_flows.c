@@ -8,7 +8,7 @@
 #include "pb_internal.h"
 #include "pbtest.h"
 #include <stddef.h>
-#include "../gui/api/pb_api.h"
+#include "../api/pb_api.h"
 
 /* The app mirrors the engine's flow record (PBFlow in pb_api.h = PB_FLOW in ProxyBridge.h): when the engine DLL is
    loaded directly the two must be byte for byte the same. */

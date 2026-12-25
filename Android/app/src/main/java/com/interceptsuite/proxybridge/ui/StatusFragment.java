@@ -3,6 +3,7 @@ package com.interceptsuite.proxybridge.ui;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.net.VpnService;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -14,8 +15,11 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
 
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.interceptsuite.proxybridge.R;
 import com.interceptsuite.proxybridge.data.ConfigStore;
@@ -35,7 +39,9 @@ public final class StatusFragment extends Fragment implements TunnelState.Listen
 
     private ConfigStore store;
     private MaterialSwitch toggle;
+    private View statusDot;
     private TextView status;
+    private TextView summary;
     private TextView error;
     private TextView hint;
     private View appsRow;
@@ -46,7 +52,9 @@ public final class StatusFragment extends Fragment implements TunnelState.Listen
         store = ConfigStore.get(requireContext());
         View view = inflater.inflate(R.layout.fragment_status, container, false);
         toggle = view.findViewById(R.id.toggle);
+        statusDot = view.findViewById(R.id.status_dot);
         status = view.findViewById(R.id.status);
+        summary = view.findViewById(R.id.summary);
         error = view.findViewById(R.id.error);
         hint = view.findViewById(R.id.hint);
         appsRow = view.findViewById(R.id.apps_row);
@@ -59,7 +67,7 @@ public final class StatusFragment extends Fragment implements TunnelState.Listen
             }
         });
         appsRow.setOnClickListener(row -> startActivity(new Intent(requireContext(), AppsActivity.class)));
-        setRow(view, R.id.apps_row, getString(R.string.apps), null);
+        setRow(view, R.id.apps_row, getString(R.string.apps), "");
         setRow(view, R.id.version_row, getString(R.string.version), version());
         setRow(view, R.id.website_row, getString(R.string.website), Links.WEBSITE)
                 .setOnClickListener(row -> Links.open(requireContext(), Links.WEBSITE));
@@ -67,6 +75,31 @@ public final class StatusFragment extends Fragment implements TunnelState.Listen
                 .setOnClickListener(row -> Links.open(requireContext(), Links.GITHUB));
         setRow(view, R.id.privacy_row, getString(R.string.privacy_policy), Links.PRIVACY_POLICY)
                 .setOnClickListener(row -> Links.open(requireContext(), Links.PRIVACY_POLICY));
+
+        MaterialButtonToggleGroup themeGroup = view.findViewById(R.id.theme_group);
+        String[] themeLabels = {
+                getString(R.string.theme_system),
+                getString(R.string.theme_light),
+                getString(R.string.theme_dark)
+        };
+        Toggles.fill(themeGroup, themeLabels, AppearancePrefs.themeIndex(requireContext()), index -> {
+            if (index != AppearancePrefs.themeIndex(requireContext())) {
+                AppearancePrefs.setTheme(requireContext(), index);
+            }
+        });
+
+        MaterialButtonToggleGroup languageGroup = view.findViewById(R.id.language_group);
+        String[] languageLabels = {
+                getString(R.string.language_system),
+                getString(R.string.language_zh),
+                getString(R.string.language_en)
+        };
+        Toggles.fill(languageGroup, languageLabels, AppearancePrefs.languageIndex(), index -> {
+            if (index != AppearancePrefs.languageIndex()) {
+                AppearancePrefs.setLanguage(index);
+            }
+        });
+
         return view;
     }
 
@@ -96,28 +129,55 @@ public final class StatusFragment extends Fragment implements TunnelState.Listen
     }
 
     private void render() {
+        Context context = requireContext();
         TunnelState.Status current = TunnelState.status();
         toggle.setChecked(current != TunnelState.Status.OFF);
         toggle.setEnabled(current != TunnelState.Status.STARTING);
-        status.setText(current == TunnelState.Status.ON ? R.string.status_on
-                : current == TunnelState.Status.STARTING ? R.string.status_starting : R.string.status_off);
+
+        int dotColor;
+        int pillFg;
+        int pillBg;
+        if (current == TunnelState.Status.ON) {
+            status.setText(R.string.status_on);
+            dotColor = ContextCompat.getColor(context, R.color.status_dot_on);
+            pillFg = ContextCompat.getColor(context, R.color.pill_proxy_fg);
+            pillBg = ContextCompat.getColor(context, R.color.pill_proxy_bg);
+        } else if (current == TunnelState.Status.STARTING) {
+            status.setText(R.string.status_starting);
+            dotColor = ContextCompat.getColor(context, R.color.status_dot_connecting);
+            pillFg = ContextCompat.getColor(context, R.color.pill_warn_fg);
+            pillBg = ContextCompat.getColor(context, R.color.pill_warn_bg);
+        } else {
+            status.setText(R.string.status_off);
+            dotColor = ContextCompat.getColor(context, R.color.status_dot_off);
+            pillFg = ContextCompat.getColor(context, R.color.pill_direct_fg);
+            pillBg = ContextCompat.getColor(context, R.color.pill_direct_bg);
+        }
+        ViewCompat.setBackgroundTintList(statusDot, ColorStateList.valueOf(dotColor));
+        ViewCompat.setBackgroundTintList(status, ColorStateList.valueOf(pillBg));
+        status.setTextColor(pillFg);
 
         String message = TunnelState.error();
         error.setText(message);
+        ViewCompat.setBackgroundTintList(error,
+                ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pill_block_bg)));
         error.setVisibility(message == null ? View.GONE : View.VISIBLE);
 
         AppConfig config = store.config();
+        summary.setText(getString(R.string.status_summary, config.proxies.size(), config.rules.size()));
         hint.setText(config.proxies.isEmpty() ? R.string.status_hint_empty : R.string.status_hint);
-        TextView summary = appsRow.findViewById(R.id.subtitle);
+
+        TextView appsSummary = appsRow.findViewById(R.id.subtitle);
+        appsSummary.setVisibility(View.VISIBLE);
         switch (config.appMode) {
             case ONLY_SELECTED:
-                summary.setText(getString(R.string.apps_summary_only, config.packages.size()));
+                appsSummary.setText(getString(R.string.apps_summary_only, config.packages.size()));
                 break;
             case ALL_EXCEPT_SELECTED:
-                summary.setText(getString(R.string.apps_summary_except, config.packages.size()));
+                appsSummary.setText(getString(R.string.apps_summary_except, config.packages.size()));
                 break;
             default:
-                summary.setText(R.string.apps_all);
+                appsSummary.setText(R.string.apps_all);
         }
     }
 
@@ -147,6 +207,7 @@ public final class StatusFragment extends Fragment implements TunnelState.Listen
         if (subtitle == null) {
             sub.setVisibility(View.GONE);
         } else {
+            sub.setVisibility(View.VISIBLE);
             sub.setText(subtitle);
         }
         return row;

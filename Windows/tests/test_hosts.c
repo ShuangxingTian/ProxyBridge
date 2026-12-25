@@ -5,7 +5,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include <wchar.h>
-#include "../gui/profile/profile.h"
+#include "../profile/profile.h"
 #include "pbtest.h"
 
 static void norm(const wchar_t* in, const wchar_t* want)

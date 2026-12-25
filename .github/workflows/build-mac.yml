@@ -8,13 +8,17 @@ on:
     branches: [ master, dev ]
     paths:
       - 'MacOS/**'
+      - 'ui/**'
       - '!MacOS/**.md'
+      - '!ui/**.md'
       - '.github/workflows/build-mac.yml'
   pull_request:
     branches: [ master, dev ]
     paths:
       - 'MacOS/**'
+      - 'ui/**'
       - '!MacOS/**.md'
+      - '!ui/**.md'
       - '.github/workflows/build-mac.yml'
   workflow_dispatch:
 

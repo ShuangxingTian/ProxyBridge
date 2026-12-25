@@ -6,13 +6,19 @@ on:
     branches: [ master, dev ]
     paths:
       - 'Windows/**'
+      - 'ui/**'
+      - 'desktop-tauri/**'
       - '!Windows/**.md'
+      - '!ui/**.md'
       - '.github/workflows/build-windows.yml'
   pull_request:
     branches: [ master, dev ]
     paths:
       - 'Windows/**'
+      - 'ui/**'
+      - 'desktop-tauri/**'
       - '!Windows/**.md'
+      - '!ui/**.md'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
@@ -77,18 +83,13 @@ jobs:
 
     # Tests build from the real sources and never load the WinDivert driver or touch the network, so they run on
     # a hosted runner. They run before the build so a failing change is reported first. See Windows\tests\.
+    - name: Set up Rust toolchain (for unified Tauri v2 desktop GUI)
+      uses: dtolnay/rust-toolchain@stable
+
     - name: Run tests (engine, profiles, parsers, service, proxy protocols, CLI, static checks)
       run: |
         cd Windows
         .\tests\run_tests.ps1 -SkipUi
-      shell: pwsh
-
-    # The GUI tests create real windows (the Proxy Rules window and the main window) and need a desktop session;
-    # they are a separate step so a runner without one is easy to tell apart from a real failure.
-    - name: Run GUI tests (Proxy Rules window, main window, dialogs)
-      run: |
-        cd Windows
-        .\tests\run_tests.ps1 -Only test_rules_ui,test_main_ui,test_dialogs_ui
       shell: pwsh
 
     - name: Upload test output on failure

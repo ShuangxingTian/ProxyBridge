@@ -3,7 +3,7 @@
 // escaping (and that what it writes parses back to the same text), and random garbage read through a guard page.
 #include <stdlib.h>
 #include <string.h>
-#include "../gui/profile/json.h"
+#include "../profile/json.h"
 #include "pbtest.h"
 
 static JVal* P(const char* s) { return json_parse(s, strlen(s)); }

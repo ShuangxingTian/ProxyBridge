@@ -65,24 +65,20 @@ jobs:
           Compile "Windows\src\service" "/D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE"
           # CLI
           Compile "Windows\cli" "/D_WIN32_WINNT=0x0601 /DUNICODE /D_UNICODE"
-          # Native C GUI: built from its own folder so the subfolder includes resolve
-          Push-Location Windows\gui
-          $guiFiles = (Get-ChildItem . -Filter *.c -File -Recurse | ForEach-Object { Resolve-Path -Relative $_.FullName }) -join " "
-          cmd /c "`"$vcvars`" && cl.exe $common /utf-8 /DUNICODE /D_UNICODE $guiFiles"
-          if ($LASTEXITCODE -ne 0) { throw "compile failed in Windows\gui" }
-          Pop-Location
+          # Shared profile parser (moved from legacy Windows\gui\profile)
+          Compile "Windows\profile" "/utf-8 /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE /IWindows\api"
 
       # fail instead of silently losing coverage when C code appears outside the folders compiled above.
       # Windows\tests holds the test programs (built by tests\run_tests.ps1 in the Windows build workflow). They are not
-      # shipped, and they compile the real sources from src, cli and gui, which are analysed above.
+      # shipped, and they compile the real sources from src, cli and profile, which are analysed above.
       - name: Check every Windows C file is covered
         shell: pwsh
         run: |
           $stray = Get-ChildItem Windows -Filter *.c -File -Recurse |
-            Where-Object { $_.FullName -notmatch '\\Windows\\(src|cli|gui|tests)\\' }
+            Where-Object { $_.FullName -notmatch '\\Windows\\(src|cli|profile|tests)\\' }
           if ($stray) {
             $stray | ForEach-Object { Write-Host "not covered by CodeQL: $($_.FullName)" }
-            throw "C files outside Windows\src, cli and gui are not compiled by this workflow, add them to the Build step"
+            throw "C files outside Windows\src, cli and profile are not compiled by this workflow, add them to the Build step"
           }
 
       - name: Perform CodeQL Analysis
@@ -279,7 +275,7 @@ jobs:
         run: bash Linux/ci/find-bpftool.sh
         shell: bash
 
-      # build.sh compiles the library (src), the CLI and the GTK GUI, which is every C translation unit under
+      # build.sh compiles the library (src), the CLI and the shared profile code, which is every C translation unit under
       # Linux/. LTO and the binary audit are off (they only matter for the shipped binaries), and the system
       # libbpf is used so CodeQL does not extract a downloaded copy of it.
       - name: Build
@@ -289,16 +285,16 @@ jobs:
           LTO=0 AUDIT=0 STATIC_LIBBPF=0 ./build.sh
         shell: bash
 
-      # build.sh covers src (library + eBPF program), cli, gui and the shared profile code. Unit-test and benchmark
+      # build.sh covers src (library + eBPF program), cli and the shared profile code. Unit-test and benchmark
       # sources (tests/ folders) are not built here. Fail instead of silently losing coverage when product C code
       # shows up somewhere else.
       - name: Check every Linux product C file is covered
         run: |
-          stray=$(find Linux -name '*.c' -not -path 'Linux/src/*' -not -path 'Linux/cli/*' -not -path 'Linux/gui/*' \
+          stray=$(find Linux -name '*.c' -not -path 'Linux/src/*' -not -path 'Linux/cli/*' \
                     -not -path 'Linux/profile/*' -not -path '*/tests/*' -not -path 'Linux/output/*')
           if [ -n "$stray" ]; then
             echo "not covered by CodeQL:"; echo "$stray"
-            echo "build.sh only builds Linux/src, cli, gui and profile, add the new code to the Build step"
+            echo "build.sh only builds Linux/src, cli and profile, add the new code to the Build step"
             exit 1
           fi
         shell: bash

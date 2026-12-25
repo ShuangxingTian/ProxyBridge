@@ -21,7 +21,7 @@
 #pragma comment(lib, "netapi32.lib")
 #pragma comment(lib, "wtsapi32.lib")
 #define PB_NO_SEARCH_FALLBACK   // SYSTEM service: load the engine only from our own directory
-#include "../../gui/api/pb_api.h"
+#include "../../api/pb_api.h"
 
 // Who may drive the engine: SYSTEM and Administrators, plus members of the local group below
 // (the installer adds the installing user; an administrator can add or remove others with the

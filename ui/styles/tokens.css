@@ -1,0 +1,203 @@
+/* ==========================================================================
+   ProxyBridge Unified Design System — Design Tokens
+   Style: macOS Native Single-Window Skeleton × Claude / Airhand Warm Minimalist
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
+    "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo,
+    Consolas, monospace;
+
+  /* Spacing & Radii */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+
+  --sidebar-width: 228px;
+  --inspector-width: 364px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-med: 220ms;
+
+  /* Light Palette — Warm Minimalist (Claude × Airhand) */
+  --bg-canvas: #F7F6F3;
+  --bg-sidebar: rgba(240, 239, 234, 0.92);
+  --bg-card: #FFFFFF;
+  --bg-card-elevated: #FFFFFF;
+  --bg-subtle: #EFECE6;
+  --bg-hover: rgba(28, 27, 24, 0.045);
+  --bg-active: rgba(28, 27, 24, 0.075);
+  --bg-input: #FFFFFF;
+
+  --border-hairline: rgba(28, 27, 24, 0.08);
+  --border-strong: rgba(28, 27, 24, 0.14);
+
+  --text-primary: #1C1B18;
+  --text-secondary: #68655E;
+  --text-tertiary: #969288;
+
+  /* Accent (Terracotta default; blue optional) */
+  --accent: #D97757;
+  --accent-hover: #C86646;
+  --accent-soft: rgba(217, 119, 87, 0.12);
+  --accent-border: rgba(217, 119, 87, 0.28);
+  --accent-on: #FFFFFF;
+
+  /* Semantic Routing & Status Colors (Low-Saturation, High Legibility) */
+  --proxy-fg: #157F5A;
+  --proxy-bg: rgba(21, 127, 90, 0.10);
+  --proxy-border: rgba(21, 127, 90, 0.22);
+
+  --direct-fg: #596370;
+  --direct-bg: rgba(89, 99, 112, 0.09);
+  --direct-border: rgba(89, 99, 112, 0.18);
+
+  --block-fg: #C73A3A;
+  --block-bg: rgba(199, 58, 58, 0.10);
+  --block-border: rgba(199, 58, 58, 0.22);
+
+  --warn-fg: #A86D14;
+  --warn-bg: rgba(183, 121, 31, 0.12);
+  --warn-border: rgba(183, 121, 31, 0.26);
+
+  --chain-fg: #6E4BC4;
+  --chain-bg: rgba(110, 75, 196, 0.10);
+  --chain-border: rgba(110, 75, 196, 0.22);
+
+  --info-fg: #2A68B8;
+  --info-bg: rgba(42, 104, 184, 0.10);
+
+  /* Elevation Shadows */
+  --shadow-card: 0 1px 2px rgba(28, 27, 24, 0.04), 0 0 0 1px var(--border-hairline);
+  --shadow-popover: 0 14px 34px rgba(28, 27, 24, 0.12), 0 2px 6px rgba(28, 27, 24, 0.06), 0 0 0 1px var(--border-hairline);
+  --shadow-drawer: -8px 0 28px rgba(28, 27, 24, 0.07);
+}
+
+html[data-theme="dark"] {
+  --bg-canvas: #18181A;
+  --bg-sidebar: rgba(31, 31, 34, 0.94);
+  --bg-card: #222226;
+  --bg-card-elevated: #28282D;
+  --bg-subtle: #2B2B30;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --bg-input: #1C1C20;
+
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --text-primary: #F2F1ED;
+  --text-secondary: #9C9A93;
+  --text-tertiary: #6F6D67;
+
+  --accent: #E08666;
+  --accent-hover: #EB9678;
+  --accent-soft: rgba(224, 134, 102, 0.16);
+  --accent-border: rgba(224, 134, 102, 0.34);
+  --accent-on: #191614;
+
+  --proxy-fg: #3ECF9C;
+  --proxy-bg: rgba(62, 207, 156, 0.14);
+  --proxy-border: rgba(62, 207, 156, 0.28);
+
+  --direct-fg: #9AA3B0;
+  --direct-bg: rgba(154, 163, 176, 0.13);
+  --direct-border: rgba(154, 163, 176, 0.22);
+
+  --block-fg: #F37373;
+  --block-bg: rgba(243, 115, 115, 0.14);
+  --block-border: rgba(243, 115, 115, 0.28);
+
+  --warn-fg: #E8B758;
+  --warn-bg: rgba(232, 183, 88, 0.14);
+  --warn-border: rgba(232, 183, 88, 0.28);
+
+  --chain-fg: #B197FC;
+  --chain-bg: rgba(177, 151, 252, 0.14);
+  --chain-border: rgba(177, 151, 252, 0.28);
+
+  --info-fg: #6EA8FE;
+  --info-bg: rgba(110, 168, 254, 0.14);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 0 0 1px var(--border-hairline);
+  --shadow-popover: 0 18px 40px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--border-strong);
+  --shadow-drawer: -12px 0 32px rgba(0, 0, 0, 0.35);
+}
+
+/* Optional Accent Theme: Classic macOS Blue */
+html[data-accent="blue"] {
+  --accent: #2E73E8;
+  --accent-hover: #2463CF;
+  --accent-soft: rgba(46, 115, 232, 0.12);
+  --accent-border: rgba(46, 115, 232, 0.30);
+  --accent-on: #FFFFFF;
+}
+html[data-theme="dark"][data-accent="blue"] {
+  --accent: #5C98FF;
+  --accent-hover: #74A8FF;
+  --accent-soft: rgba(92, 152, 255, 0.16);
+  --accent-border: rgba(92, 152, 255, 0.34);
+  --accent-on: #0E1525;
+}
+
+/* Reset & Base */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+  overflow: hidden;
+}
+
+input, textarea, select, button {
+  font: inherit;
+  color: inherit;
+}
+
+.selectable {
+  user-select: text;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.42);
+}

@@ -1,10 +1,15 @@
 package com.interceptsuite.proxybridge.ui;
 
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+
+import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.interceptsuite.proxybridge.R;
@@ -38,7 +43,8 @@ public final class RulesFragment extends EditableListFragment<ProxyRule> {
     }
 
     @Override
-    void bind(ProxyRule rule, TextView title, TextView subtitle) {
+    void bind(ProxyRule rule, int position, TextView title, TextView subtitle, TextView badge) {
+        Context context = requireContext();
         if (!rule.name.isEmpty()) {
             title.setText(rule.name);
         } else {
@@ -46,14 +52,33 @@ public final class RulesFragment extends EditableListFragment<ProxyRule> {
         }
         List<String> details = new ArrayList<>();
         details.add(rule.ports.isEmpty() ? getString(R.string.rule_any_port) : rule.ports);
-        details.add(Labels.protocol(requireContext(), rule.protocol));
-        details.add(rule.action == RuleAction.PROXY
-                ? getString(R.string.rule_proxy, proxyName(rule.proxyId))
-                : Labels.action(requireContext(), rule.action));
-        subtitle.setText(String.join(", ", details));
-        float alpha = rule.enabled ? 1f : 0.5f;
+        details.add(Labels.protocol(context, rule.protocol));
+        if (rule.action == RuleAction.PROXY) {
+            details.add(getString(R.string.rule_proxy, proxyName(rule.proxyId)));
+        }
+        subtitle.setText(String.join(" · ", details));
+
+        int fgRes;
+        int bgRes;
+        if (rule.action == RuleAction.PROXY) {
+            fgRes = R.color.pill_proxy_fg;
+            bgRes = R.color.pill_proxy_bg;
+        } else if (rule.action == RuleAction.BLOCK) {
+            fgRes = R.color.pill_block_fg;
+            bgRes = R.color.pill_block_bg;
+        } else {
+            fgRes = R.color.pill_direct_fg;
+            bgRes = R.color.pill_direct_bg;
+        }
+        badge.setText(Labels.action(context, rule.action));
+        badge.setTextColor(ContextCompat.getColor(context, fgRes));
+        ViewCompat.setBackgroundTintList(badge, ColorStateList.valueOf(ContextCompat.getColor(context, bgRes)));
+        badge.setVisibility(View.VISIBLE);
+
+        float alpha = rule.enabled ? 1f : 0.45f;
         title.setAlpha(alpha);
         subtitle.setAlpha(alpha);
+        badge.setAlpha(alpha);
     }
 
     private String proxyName(String proxyId) {

@@ -78,16 +78,18 @@ make -j"$JOBS" -C "$SCRIPT_DIR/cli" BUILD_DIR="$BUILD_DIR/cli" LIBDIR="$BUILD_DI
 echo "CLI build successful"
 echo ""
 
-echo "=== Building GUI ==="
+echo "=== Building Unified Tauri v2 GUI ==="
 GUI_BUILT=0
-if pkg-config --exists gtk+-3.0; then
-    make -j"$JOBS" -C "$SCRIPT_DIR/gui" BUILD_DIR="$BUILD_DIR/gui" LIBDIR="$BUILD_DIR/lib"
+if command -v cargo >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/../desktop-tauri/Cargo.toml" ]; then
+    cargo build --release --manifest-path "$SCRIPT_DIR/../desktop-tauri/Cargo.toml"
+    TAURI_BIN="$SCRIPT_DIR/../desktop-tauri/target/release/proxybridge-desktop"
+    [ -f "$TAURI_BIN" ] || { echo "Tauri GUI build failed!"; exit 1; }
+    mkdir -p "$BUILD_DIR/gui"
+    cp "$TAURI_BIN" "$BUILD_DIR/gui/ProxyBridgeGUI"
     GUI_BUILT=1
-    echo "GUI build successful"
+    echo "Tauri GUI build successful"
 else
-    echo "GTK3 not found. Skipping GUI build."
-    echo "  Install with: sudo apt install libgtk-3-dev  (Debian/Ubuntu/Mint)"
-    echo "                sudo dnf install gtk3-devel    (Fedora)"
+    echo "cargo (Rust) not found. Skipping Tauri GUI build."
 fi
 echo ""
 
@@ -97,8 +99,9 @@ cp "$BUILD_DIR/cli/ProxyBridge" "$OUTPUT_DIR/"
 [ "$GUI_BUILT" = 1 ] && cp "$BUILD_DIR/gui/ProxyBridgeGUI" "$OUTPUT_DIR/"
 install -m 755 "$SCRIPT_DIR/setup.sh" "$OUTPUT_DIR/setup.sh"
 if [ "$GUI_BUILT" = 1 ]; then      # launcher entry and icon: the desktop shows the logo and name for the running window
-    install -m 644 "$SCRIPT_DIR/gui/proxybridge.desktop" "$OUTPUT_DIR/proxybridge.desktop"
-    install -m 644 "$SCRIPT_DIR/gui/icons/proxybridge-128.png" "$SCRIPT_DIR/gui/icons/proxybridge-256.png" "$OUTPUT_DIR/"
+    install -m 644 "$SCRIPT_DIR/proxybridge.desktop" "$OUTPUT_DIR/proxybridge.desktop"
+    install -m 644 "$SCRIPT_DIR/../desktop-tauri/icons/128x128.png" "$OUTPUT_DIR/proxybridge-128.png"
+    install -m 644 "$SCRIPT_DIR/../desktop-tauri/icons/256x256.png" "$OUTPUT_DIR/proxybridge-256.png"
 fi
 echo ""
 

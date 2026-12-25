@@ -136,6 +136,7 @@
 				8466A1D02EC63B9400A8C2E5 /* Frameworks */,
 				8466A1D12EC63B9400A8C2E5 /* Resources */,
 				8466A1F82EC63C5600A8C2E5 /* Embed System Extensions */,
+				A1B2C3D42EC63C5600A8C2E5 /* Bundle Unified Web UI */,
 			);
 			buildRules = (
 			);
@@ -228,6 +229,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A1B2C3D42EC63C5600A8C2E5 /* Bundle Unified Web UI */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle Unified Web UI";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nDEST=\"${BUILT_PRODUCTS_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ui\"\nmkdir -p \"$DEST\"\nrsync -a --delete --exclude 'README.md' --exclude '.DS_Store' \"${SRCROOT}/../../ui/\" \"$DEST/\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		8466A1CF2EC63B9400A8C2E5 /* Sources */ = {

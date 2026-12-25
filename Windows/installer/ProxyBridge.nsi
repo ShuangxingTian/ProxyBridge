@@ -29,8 +29,8 @@ InstallDirRegKey HKLM "${PRODUCT_UNINST_KEY}" "InstallLocation"
 RequestExecutionLevel admin
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "..\gui\res\logo.ico"
-!define MUI_UNICON "..\gui\res\logo.ico"
+!define MUI_ICON "..\..\desktop-tauri\icons\icon.ico"
+!define MUI_UNICON "..\..\desktop-tauri\icons\icon.ico"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\..\\LICENSE"

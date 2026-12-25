@@ -8,6 +8,7 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
     @Published var connections: [ConnectionLog] = []
     @Published var activityLogs: [ActivityLog] = []
     @Published var isProxyActive = false
+    @Published var isPaused = false
     @Published var isTrafficLoggingEnabled = true
     // the system DNS proxy lets the extension learn which names belong to which addresses, which
     // host name rules and "send hostname" need. per profile, on by default
@@ -18,6 +19,33 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
     // connection log filters and whether the log keeps only its last 500 entries (#315). per profile
     @Published private(set) var logFilters: [LogFilter] = []
     @Published private(set) var isLogAutoClear = true
+    // in-memory session cache of proxy test results (shared between WKWebView UI and Menu Bar Popover)
+    @Published var proxyHealth: [String: [String: Any]] = [:]
+
+    // event hooks for the unified WebBridgeHandler shell
+    var onConnectionsAppended: (([ConnectionLog]) -> Void)?
+    var onActivityAppended: (([ActivityLog]) -> Void)?
+    var onExternalStateChanged: (() -> Void)?
+
+    var exitIpCheckEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "exitIpCheckEnabled") as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "exitIpCheckEnabled")
+            objectWillChange.send()
+        }
+    }
+
+    var exitIpEndpoint: String {
+        get {
+            let stored = UserDefaults.standard.string(forKey: "exitIpEndpoint")?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (stored?.isEmpty == false) ? stored! : ProxyTester.defaultExitIpEndpoint
+        }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            UserDefaults.standard.set(trimmed.isEmpty ? ProxyTester.defaultExitIpEndpoint : trimmed, forKey: "exitIpEndpoint")
+            objectWillChange.send()
+        }
+    }
     // set once the extension is installed, the DNS entry is only touched after that
     private var extensionReady = false
     // the tunnel start is watched: macOS can stop it again at once without saying why (#282)
@@ -193,6 +221,23 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
         isDNSEnabled.toggle()
         UserDefaults.standard.set(isDNSEnabled, forKey: "dnsEnabled")
         applyDNSProxy()
+        onExternalStateChanged?()
+    }
+
+    func setPaused(_ paused: Bool) {
+        guard isPaused != paused else { return }
+        isPaused = paused
+        if let session = tunnelSession {
+            if paused {
+                RuleManager.clearRules(session: session) { _, _ in }
+            } else {
+                RuleManager.resyncRules(session: session) { _, _ in }
+            }
+        }
+        addLog(paused ? "WARN" : "INFO", paused
+            ? "Proxy routing paused — all connections bypassed to DIRECT"
+            : "Proxy routing resumed")
+        onExternalStateChanged?()
     }
 
     private func sendTrafficLoggingToExtension(_ enabled: Bool) {
@@ -295,11 +340,14 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
         LoginItem.applyToSystem(UserDefaults.standard.bool(forKey: "runAtStartup"))
         if let session = tunnelSession {
             sendProxyConfigsToExtension(session: session)
-            RuleManager.resyncRules(session: session) { _, _ in }
+            if !isPaused {
+                RuleManager.resyncRules(session: session) { _, _ in }
+            }
             sendTrafficLoggingToExtension(isTrafficLoggingEnabled)
         }
         applyDNSProxy()
         updatePollingState()
+        onExternalStateChanged?()
     }
 
     func switchProfile(to name: String) {
@@ -319,6 +367,29 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
         UserDefaults.standard.set([[String: Any]](), forKey: profileRulesKey(name))
         profiles.append(name)
         UserDefaults.standard.set(profiles, forKey: "profiles")
+        switchProfile(to: name)
+    }
+
+    func duplicateProfile(from source: String, to rawName: String) {
+        let name = rawName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, profiles.contains(source), !profiles.contains(name) else { return }
+        if source == activeProfile { flushWorkingSet(to: source) }
+        let d = UserDefaults.standard
+        d.set(d.data(forKey: profileConfigsKey(source)), forKey: profileConfigsKey(name))
+        d.set(d.array(forKey: profileRulesKey(source)) ?? [], forKey: profileRulesKey(name))
+        d.set(d.object(forKey: profileLoggingKey(source)) as? Bool ?? true, forKey: profileLoggingKey(name))
+        d.set(d.object(forKey: profileCloseKey(source)) as? Bool ?? false, forKey: profileCloseKey(name))
+        d.set(d.object(forKey: profileStartupKey(source)) as? Bool ?? false, forKey: profileStartupKey(name))
+        d.set(d.object(forKey: profileDNSKey(source)) as? Bool ?? true, forKey: profileDNSKey(name))
+        if let id = d.string(forKey: profileDefaultProxyKey(source)) {
+            d.set(id, forKey: profileDefaultProxyKey(name))
+        } else {
+            d.removeObject(forKey: profileDefaultProxyKey(name))
+        }
+        d.set(d.data(forKey: profileLogFiltersKey(source)), forKey: profileLogFiltersKey(name))
+        d.set(d.object(forKey: profileAutoClearKey(source)) as? Bool ?? true, forKey: profileAutoClearKey(name))
+        profiles.append(name)
+        d.set(profiles, forKey: "profiles")
         switchProfile(to: name)
     }
 
@@ -476,9 +547,32 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
         let changes = effectiveDefaultProxy?.id != id
         defaultProxyId = id
         UserDefaults.standard.set(id, forKey: "defaultProxyId")
-        if changes, let session = tunnelSession {
+        if changes, let session = tunnelSession, !isPaused {
             RuleManager.resyncRules(session: session) { _, _ in }
         }
+        onExternalStateChanged?()
+    }
+
+    func replaceProxyConfigs(_ configs: [ProxyConfig], defaultId: String?) {
+        proxyConfigs = configs
+        saveProxyConfigs()
+        if let id = defaultId, configs.contains(where: { $0.id == id }) {
+            defaultProxyId = id
+            UserDefaults.standard.set(id, forKey: "defaultProxyId")
+        } else if let firstId = configs.first?.id {
+            defaultProxyId = firstId
+            UserDefaults.standard.set(firstId, forKey: "defaultProxyId")
+        } else {
+            defaultProxyId = nil
+            UserDefaults.standard.removeObject(forKey: "defaultProxyId")
+        }
+        if let session = tunnelSession {
+            sendProxyConfigsToExtension(session: session)
+            if !isPaused {
+                RuleManager.resyncRules(session: session) { _, _ in }
+            }
+        }
+        onExternalStateChanged?()
     }
 
     func updateProxyConfig(_ config: ProxyConfig) {
@@ -692,9 +786,11 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
                     self.sendProxyConfigsToExtension(session: session)
                 }
                 
-                RuleManager.loadRulesFromUserDefaults(session: session) { success, count in
-                    if success && count > 0 {
-                        self.addLog("INFO", "Loaded \(count) rule(s) from local storage")
+                if !self.isPaused {
+                    RuleManager.loadRulesFromUserDefaults(session: session) { success, count in
+                        if success && count > 0 {
+                            self.addLog("INFO", "Loaded \(count) rule(s) from local storage")
+                        }
                     }
                 }
             }
@@ -872,6 +968,7 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
         if connections.count > cap {
             connections.removeFirst(connections.count - cap * 4 / 5)
         }
+        onConnectionsAppended?(items)
     }
 
     private func appendActivity(_ items: [ActivityLog]) {
@@ -880,6 +977,7 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
         if activityLogs.count > maxLogEntries {
             activityLogs.removeFirst(activityLogs.count - trimToEntries)
         }
+        onActivityAppended?(items)
     }
 
     private func makeConnectionLog(_ log: [String: String]) -> ConnectionLog? {

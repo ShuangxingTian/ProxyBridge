@@ -21,7 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
-#include "../../gui/api/pb_ipc.h"
+#include "../../api/pb_ipc.h"
 
 static CRITICAL_SECTION g_out;
 

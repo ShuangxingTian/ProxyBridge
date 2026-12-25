@@ -13,13 +13,19 @@ on:
     branches: [ master, dev ]
     paths:
       - 'Linux/**'
+      - 'ui/**'
+      - 'desktop-tauri/**'
       - '!Linux/**.md'
+      - '!ui/**.md'
       - '.github/workflows/build-linux.yml'
   pull_request:
     branches: [ master, dev ]
     paths:
       - 'Linux/**'
+      - 'ui/**'
+      - 'desktop-tauri/**'
       - '!Linux/**.md'
+      - '!ui/**.md'
       - '.github/workflows/build-linux.yml'
   workflow_dispatch:
 
@@ -78,8 +84,14 @@ jobs:
           linux-tools-generic \
           libbpf-dev \
           libgtk-3-dev \
+          libwebkit2gtk-4.1-dev \
+          libayatana-appindicator3-dev \
+          librsvg2-dev \
           pkg-config
       shell: bash
+
+    - name: Set up Rust toolchain (for unified Tauri v2 desktop GUI)
+      uses: dtolnay/rust-toolchain@stable
 
     - name: Locate bpftool
       # the runner image's kernel tools can lack the bpftool binary; the script looks everywhere, installs the package
@@ -114,11 +126,10 @@ jobs:
         clang --print-targets | grep -E "${{ matrix.clang_targets }}"
       shell: bash
 
-    - name: Unit tests (rule engine, DNS parser, relay, profiles, GUI, installer logic)
+    - name: Unit tests (rule engine, DNS parser, relay, profiles, installer logic)
       timeout-minutes: 20
       run: |
         Linux/profile/tests/run_tests.sh
-        Linux/gui/tests/run_tests.sh
         Linux/tests/deploy_select_test.sh
         Linux/tests/setup_arch_test.sh
         cd Linux/src
@@ -272,15 +283,6 @@ jobs:
         echo "::group::e2e_checker"
         if env PB_DIR="$PWD/Linux/output" bash Linux/tests/e2e_checker.sh; then passed="$passed e2e_checker"; else failed="$failed e2e_checker"; fail=1; fi
         echo "::endgroup::"
-        for t in gui_headless gui_ui gui_service; do
-          echo "::group::$t"
-          if command -v broadwayd > /dev/null; then
-            if [ "$t" = gui_headless ]; then sudo env BPFTOOL="$BPFTOOL" bash Linux/tests/gui_headless.sh "$PWD/Linux/output/ProxyBridgeGUI" "$PWD/Linux/output"
-            elif [ "$t" = gui_service ]; then sudo env BPFTOOL="$BPFTOOL" bash Linux/tests/gui_service.sh "$PWD/Linux/output"
-            else sudo env BPFTOOL="$BPFTOOL" bash Linux/tests/gui_ui.sh "$PWD/Linux/output"; fi && passed="$passed $t" || { failed="$failed $t"; fail=1; }
-          else echo "broadwayd not available: skipped"; fi
-          echo "::endgroup::"
-        done
         { echo "### ${{ matrix.arch }} end-to-end"; echo "passed:$passed"; echo ""; echo "failed:${failed:- none}"; } >> "$GITHUB_STEP_SUMMARY"
         exit $fail
       shell: bash

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Builds and runs the ProxyBridge Windows tests. Exit code 0 = everything passed.
 
@@ -82,8 +82,7 @@ $clCore  = "/Isrc $wdInc /DPROXYBRIDGE_EXPORTS /D_CRT_SECURE_NO_WARNINGS /D_WINS
 $lnCore  = "$wdLib WinDivert.lib ws2_32.lib iphlpapi.lib advapi32.lib"
 $lnProf  = 'user32.lib advapi32.lib shell32.lib'
 $lnGui   = '/SUBSYSTEM:CONSOLE /ENTRY:wWinMainCRTStartup user32.lib gdi32.lib comctl32.lib shell32.lib comdlg32.lib winhttp.lib advapi32.lib dwmapi.lib uxtheme.lib ole32.lib uuid.lib'
-$prof    = 'gui\profile\profile.c'
-$res     = "$Out\app.res"
+$prof    = 'profile\profile.c'
 
 # n = name, src = sources, cl = compiler flags, link = linker arguments, ui = needs a desktop session
 $tests = @(
@@ -99,11 +98,7 @@ $tests = @(
     @{ n='test_dns';             src=@('tests\test_dns.c') + $core;                         cl=$clCore;  link=$lnCore; ui=$false },
     @{ n='test_proxy_protocols'; src=@('tests\test_proxy_protocols.c') + $core;             cl=$clCore;  link=$lnCore; ui=$false },
     @{ n='test_udp';             src=@('tests\test_udp.c') + $core;                        cl=$clCore;  link=$lnCore; ui=$false },
-    @{ n='test_cli';             src=@('tests\test_cli.c');                                 cl="$clPlain /D_WINSOCK_DEPRECATED_NO_WARNINGS /D_WIN32_WINNT=0x0601"; link='winhttp.lib shell32.lib advapi32.lib'; ui=$false },
-    @{ n='test_gui_misc';        src=@('tests\test_gui_misc.c', $prof);                     cl=$clUni;   link=$lnGui;  ui=$false },
-    @{ n='test_rules_ui';        src=@('tests\test_rules_ui.c', $prof, $res);               cl=$clUni;   link=$lnGui;  ui=$true },
-    @{ n='test_main_ui';         src=@('tests\test_main_ui.c', $prof, $res);                cl=$clUni;   link=$lnGui;  ui=$true },
-    @{ n='test_dialogs_ui';      src=@('tests\test_dialogs_ui.c', $prof, $res);             cl=$clUni;   link=$lnGui;  ui=$true }
+    @{ n='test_cli';             src=@('tests\test_cli.c');                                 cl="$clPlain /D_WINSOCK_DEPRECATED_NO_WARNINGS /D_WIN32_WINNT=0x0601"; link='winhttp.lib shell32.lib advapi32.lib'; ui=$false }
 )
 $runStatic = $true
 if ($Only) { $tests = $tests | Where-Object { $Only -contains $_.n }; $runStatic = ($Only -contains 'static_checks') }
@@ -120,11 +115,7 @@ function Invoke-Msvc([string]$name, [string]$body) {
     return @{ code = $LASTEXITCODE; log = $log }
 }
 
-# resources for the GUI tests (menus, dialogs, icon, manifest) come from the real app.rc
-if ($tests | Where-Object { $_.src -contains $res }) {
-    $r = Invoke-Msvc 'rc' "cd /d `"$WinRoot\gui\res`" && rc /nologo /fo `"$Out\app.res`" app.rc"
-    if ($r.code -ne 0) { Write-Host "Resource compile failed:`n$($r.log -join "`n")" -ForegroundColor Red; exit 2 }
-}
+# Legacy Win32 GUI tests removed — unified desktop UI now lives in ..\desktop-tauri and ..\ui.
 
 $results = @()
 foreach ($t in $tests) {
@@ -158,19 +149,14 @@ if ($runStatic) {
     function Read-Text([string]$rel) { [IO.File]::ReadAllText((Join-Path $WinRoot $rel)) }
 
     # 1. the version number is the same everywhere it is written
-    $resH = Read-Text 'gui\res\resource.h'
-    $maj = [regex]::Match($resH, 'PB_VER_MAJOR\s+(\d+)').Groups[1].Value; $min = [regex]::Match($resH, 'PB_VER_MINOR\s+(\d+)').Groups[1].Value
-    $pat = [regex]::Match($resH, 'PB_VER_PATCH\s+(\d+)').Groups[1].Value
-    $ver = "$maj.$min.$pat"
-    Check ($maj -ne '' -and $min -ne '' -and $pat -ne '') 'resource.h has PB_VER_MAJOR/MINOR/PATCH'
-    Check ([regex]::Match($resH, 'PB_VER_STR\s+"([^"]+)"').Groups[1].Value -eq $ver)  "resource.h PB_VER_STR is $ver"
-    Check ([regex]::Match($resH, 'PB_VER_STRW\s+L"([^"]+)"').Groups[1].Value -eq $ver) "resource.h PB_VER_STRW is $ver"
     $nsi = Read-Text 'installer\ProxyBridge.nsi'
-    Check ([regex]::Match($nsi, '!define PRODUCT_VERSION "([^"]+)"').Groups[1].Value -eq $ver) "installer PRODUCT_VERSION is $ver"
+    $ver = [regex]::Match($nsi, '!define PRODUCT_VERSION "([^"]+)"').Groups[1].Value
+    Check ($ver -ne '') 'installer defines PRODUCT_VERSION'
     Check ([regex]::Match($nsi, 'VIProductVersion "([^"]+)"').Groups[1].Value -eq "$ver.0")   "installer VIProductVersion is $ver.0"
     Check ([regex]::Match((Read-Text 'cli\main.c'), '#define VERSION "([^"]+)"').Groups[1].Value -eq $ver)       "cli VERSION is $ver"
     Check ([regex]::Match((Read-Text 'src\pb_internal.h'), '#define VERSION "([^"]+)"').Groups[1].Value -eq $ver) "engine VERSION is $ver"
-    Check ([regex]::Match((Read-Text 'gui\res\app.manifest'), 'assemblyIdentity version="([^"]+)"').Groups[1].Value -eq "$ver.0") "app.manifest version is $ver.0"
+    $tauriConf = [IO.File]::ReadAllText((Join-Path $RepoRoot 'desktop-tauri\tauri.conf.json'))
+    Check ([regex]::Match($tauriConf, '"version"\s*:\s*"([^"]+)"').Groups[1].Value -eq $ver) "tauri.conf.json version is $ver"
 
     # 2. the installer: elevated, locked-down install folder, service ACL, normal-user launch, clean uninstall
     Check ($nsi -match 'RequestExecutionLevel admin') 'installer runs elevated'

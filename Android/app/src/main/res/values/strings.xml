@@ -9,8 +9,20 @@
     <string name="status_off">Off</string>
     <string name="status_starting">Connecting</string>
     <string name="status_on">On</string>
+    <string name="status_summary">%1$d proxies · %2$d rules</string>
     <string name="status_hint_empty">Add a proxy in the Proxies tab, then create rules to choose which traffic uses it.</string>
     <string name="status_hint">Rules apply to every app that is in the tunnel. Android does not say which app made a connection, so rules match the destination. Choose the apps below.</string>
+
+    <string name="appearance_section">Appearance &amp; Language</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="language_label">Language</string>
+    <string name="language_system">System</string>
+    <string name="language_zh">简体中文</string>
+    <string name="language_en">English</string>
+
     <string name="apps">Apps</string>
     <string name="apps_all">All apps</string>
     <string name="apps_only">Only selected apps</string>
@@ -31,6 +43,7 @@
     <string name="proxies_title">Proxies</string>
     <string name="proxies_empty">No proxies yet</string>
     <string name="proxies_footer">The first proxy is the default one, used by rules that do not name a proxy. Hold and drag to reorder, swipe to delete.</string>
+    <string name="proxy_default_badge">Default</string>
     <string name="add">Add</string>
     <string name="deleted">Deleted</string>
     <string name="undo">Undo</string>
@@ -45,6 +58,13 @@
     <string name="editor_delete">Delete</string>
     <string name="proxy_add">Add proxy</string>
     <string name="proxy_edit">Edit proxy</string>
+    <string name="proxy_smart_paste_title">Smart Paste</string>
+    <string name="proxy_smart_paste_hint">socks5://user:pass@host:1080</string>
+    <string name="proxy_paste_clipboard">Paste</string>
+    <string name="proxy_apply_url">Apply</string>
+    <string name="proxy_url_applied">Proxy details filled from URL.</string>
+    <string name="proxy_url_invalid">Could not parse URL. Use host:port or socks5://user:pass@host:port.</string>
+    <string name="proxy_clipboard_empty">Clipboard is empty.</string>
     <string name="proxy_name">Name (optional)</string>
     <string name="proxy_host">Host</string>
     <string name="proxy_port">Port</string>
@@ -54,6 +74,11 @@
     <string name="proxy_password">Password</string>
     <string name="proxy_auth_hint">Optional. Leave the user name empty if the proxy needs no login.</string>
     <string name="proxy_invalid">Enter a host and a port from 1 to 65535.</string>
+    <string name="proxy_test_button">Test Connection</string>
+    <string name="proxy_testing">Testing…</string>
+    <string name="proxy_test_ok">%1$s · %2$d ms</string>
+    <string name="proxy_test_failed">Failed: %1$s</string>
+    <string name="proxy_test_hint">Runs only when you tap Test. No background checks are made.</string>
 
     <string name="rule_add">Add rule</string>
     <string name="rule_edit">Edit rule</string>

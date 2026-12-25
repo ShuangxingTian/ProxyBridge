@@ -1,9 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_primary">#A0CAFF</color>
-    <color name="brand_on_primary">#00315B</color>
-    <color name="brand_primary_container">#00487F</color>
-    <color name="brand_on_primary_container">#D2E4FF</color>
-    <color name="brand_secondary_container">#3B4858</color>
-    <color name="brand_on_secondary_container">#D7E3F8</color>
+    <!-- Warm minimalist Claude/Airhand-inspired Dark palette -->
+    <color name="brand_primary">#E08666</color>
+    <color name="brand_on_primary">#281109</color>
+    <color name="brand_primary_container">#4B2A1F</color>
+    <color name="brand_on_primary_container">#FADBD0</color>
+    <color name="brand_secondary_container">#2E2E34</color>
+    <color name="brand_on_secondary_container">#E8E6E1</color>
+
+    <color name="surface_canvas">#18181A</color>
+    <color name="surface_card">#222226</color>
+    <color name="surface_card_subtle">#2A2A30</color>
+    <color name="surface_border">#323238</color>
+    <color name="text_primary">#F3F2EE</color>
+    <color name="text_secondary">#A09E96</color>
+
+    <color name="pill_proxy_fg">#63C58F</color>
+    <color name="pill_proxy_bg">#1E382A</color>
+    <color name="pill_direct_fg">#B4BAC6</color>
+    <color name="pill_direct_bg">#32343A</color>
+    <color name="pill_block_fg">#EC7E7E</color>
+    <color name="pill_block_bg">#3D2222</color>
+    <color name="pill_warn_fg">#E3B05E</color>
+    <color name="pill_warn_bg">#3B2E1A</color>
+
+    <color name="status_dot_on">#56C285</color>
+    <color name="status_dot_connecting">#E3B05E</color>
+    <color name="status_dot_off">#6D6B65</color>
 </resources>

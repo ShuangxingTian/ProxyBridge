@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ProxyBridge</string>
+
+    <string name="tab_status">状态</string>
+    <string name="tab_rules">规则</string>
+    <string name="tab_proxies">代理</string>
+
+    <string name="status_off">已关闭</string>
+    <string name="status_starting">正在连接</string>
+    <string name="status_on">已开启</string>
+    <string name="status_summary">%1$d 个代理 · %2$d 条规则</string>
+    <string name="status_hint_empty">请先在「代理」页添加代理服务器，然后创建规则决定哪些流量走代理。</string>
+    <string name="status_hint">规则作用于进入隧道的每个应用。由于 Android 不提供连接所属应用信息，规则仅按目标地址匹配。请在下方选择应用。</string>
+
+    <string name="appearance_section">外观与语言</string>
+    <string name="theme_label">外观</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="language_label">语言</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_zh">简体中文</string>
+    <string name="language_en">English</string>
+
+    <string name="apps">应用范围</string>
+    <string name="apps_all">全部应用</string>
+    <string name="apps_only">仅所选应用</string>
+    <string name="apps_except">排除所选应用</string>
+    <string name="apps_summary_only">仅 %1$d 个已选应用</string>
+    <string name="apps_summary_except">排除 %1$d 个已选应用</string>
+    <string name="about">关于</string>
+    <string name="version">版本</string>
+    <string name="website">官方网站</string>
+    <string name="github">GitHub</string>
+    <string name="privacy_policy">隐私政策</string>
+    <string name="about_footer">流量仅会发送至你自行添加的代理服务器。ProxyBridge 不收集任何数据，也不包含统计分析。</string>
+
+    <string name="rules_title">规则</string>
+    <string name="rules_empty">暂无规则</string>
+    <string name="rules_footer">规则按从上到下顺序匹配。长按拖动排序，滑动删除。</string>
+    <string name="default_action">未命中规则时</string>
+    <string name="proxies_title">代理</string>
+    <string name="proxies_empty">暂无代理</string>
+    <string name="proxies_footer">第一个代理为默认代理，未指定代理的规则将使用它。长按拖动排序，滑动删除。</string>
+    <string name="proxy_default_badge">默认</string>
+    <string name="add">添加</string>
+    <string name="deleted">已删除</string>
+    <string name="undo">撤销</string>
+
+    <string name="rule_all_traffic">所有流量</string>
+    <string name="rule_any_port">任意端口</string>
+    <string name="rule_proxy">代理：%1$s</string>
+    <string name="rule_default_proxy">默认代理</string>
+    <string name="no_proxy">无代理</string>
+
+    <string name="editor_save">保存</string>
+    <string name="editor_delete">删除</string>
+    <string name="proxy_add">添加代理</string>
+    <string name="proxy_edit">编辑代理</string>
+    <string name="proxy_smart_paste_title">智能粘贴</string>
+    <string name="proxy_smart_paste_hint">socks5://user:pass@host:1080</string>
+    <string name="proxy_paste_clipboard">粘贴</string>
+    <string name="proxy_apply_url">解析填充</string>
+    <string name="proxy_url_applied">已从链接自动填充代理信息。</string>
+    <string name="proxy_url_invalid">无法解析代理链接，请使用 host:port 或 socks5://user:pass@host:port。</string>
+    <string name="proxy_clipboard_empty">剪贴板为空。</string>
+    <string name="proxy_name">名称（可选）</string>
+    <string name="proxy_host">地址</string>
+    <string name="proxy_port">端口</string>
+    <string name="proxy_send_hostname">向代理发送域名</string>
+    <string name="proxy_send_hostname_hint">开启：当系统 DNS 解析了域名时将域名发给代理，否则发送 IP。关闭：始终向代理发送 IP 地址。</string>
+    <string name="proxy_user">用户名</string>
+    <string name="proxy_password">密码</string>
+    <string name="proxy_auth_hint">可选。如果代理无需登录，请留空用户名。</string>
+    <string name="proxy_invalid">请输入有效的地址和 1 到 65535 之间的端口。</string>
+    <string name="proxy_test_button">测试延迟</string>
+    <string name="proxy_testing">测试中…</string>
+    <string name="proxy_test_ok">%1$s · %2$d ms</string>
+    <string name="proxy_test_failed">失败：%1$s</string>
+    <string name="proxy_test_hint">仅在你点击测试时发起探测，不会在后台自动检测。</string>
+
+    <string name="rule_add">添加规则</string>
+    <string name="rule_edit">编辑规则</string>
+    <string name="rule_name">名称（可选）</string>
+    <string name="rule_enabled">启用</string>
+    <string name="rule_hosts">目标地址</string>
+    <string name="rule_hosts_hint">github.com; *.example.com; 10.0.0.0/8</string>
+    <string name="rule_hosts_help">多个域名、IP 或 CIDR 请用分号分隔，留空匹配任意地址。域名仅在应用使用系统 DNS 解析时匹配，使用自带加密 DNS 的应用仅能按 IP 匹配。</string>
+    <string name="rule_ports">端口</string>
+    <string name="rule_ports_hint">443; 80; 8000-9000</string>
+    <string name="rule_ports_help">端口留空匹配任意端口。</string>
+    <string name="rule_protocol">协议</string>
+    <string name="rule_action">动作</string>
+    <string name="rule_proxy_label">代理</string>
+    <string name="rule_http_udp">HTTP 代理不支持转发 UDP，命中此规则的 UDP 流量将直连。</string>
+
+    <string name="apps_title">应用范围</string>
+    <string name="apps_help">仅进入隧道的应用会受 ProxyBridge 影响，其余应用正常直连。</string>
+    <string name="apps_loading">正在加载应用</string>
+
+    <string name="disclosure_title">开始使用前</string>
+    <string name="disclosure_what_title">工作原理</string>
+    <string name="disclosure_what">ProxyBridge 通过 Android VPN 连接将本设备的网络流量转发到你添加的 SOCKS5 或 HTTP 代理。首次开启时 Android 会请求你授予 VPN 权限。</string>
+    <string name="disclosure_traffic_title">关于流量</string>
+    <string name="disclosure_traffic">走代理的流量会发送到对应代理服务器，代理运营方可看到这些流量；直连流量直接发往目标地址。不会发送给我们。域名解析会发往当前网络的 DNS 或公共 DNS。</string>
+    <string name="disclosure_data_title">数据收集</string>
+    <string name="disclosure_data">不收集任何数据。ProxyBridge 无账号系统、无统计分析、无广告、无追踪。你的代理、密码与规则仅保存在本机。</string>
+    <string name="disclosure_sharing_title">数据共享</string>
+    <string name="disclosure_sharing">我们不会向任何第三方出售、使用或披露数据。</string>
+    <string name="disclosure_names_title">域名读取</string>
+    <string name="disclosure_names">为了匹配按域名编写的规则，ProxyBridge 会在开启期间读取本机 DNS 查询中的域名。它们仅保存在内存中，不会被存储或发送到任何地方。</string>
+    <string name="disclosure_policy">阅读隐私政策</string>
+    <string name="disclosure_continue">继续</string>
+
+    <string name="error_permission">未授予 VPN 权限。</string>
+    <string name="error_hev">无法启动数据包转发栈。</string>
+    <string name="error_no_apps">请至少选择一个应用，或切换为全部应用。</string>
+</resources>

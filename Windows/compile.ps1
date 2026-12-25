@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$false)]
     [ValidateSet('msvc', 'gcc', 'auto')]
     [string]$Compiler = 'auto',
@@ -200,43 +200,21 @@ if ($success) {
         }
     }
 
-    # ── C GUI (MSVC) ─────────────────────────────────────────────────────────
-    # Single self-contained ProxyBridge.exe (~0.5 MB, static CRT) that loads
-    # ProxyBridgeCore.dll from its own folder. No extra runtime or DLLs.
-    Write-Host "`nBuilding C GUI (MSVC)..." -ForegroundColor Green
-    if ($script:foundVcvarsPath -and (Test-Path $script:foundVcvarsPath)) {
-        # Production build. Compiler: size-optimized static-CRT release with the security
-        # hardening set - /GS (stack cookies), /guard:cf (Control Flow Guard), /sdl (extra
-        # security diagnostics), /GL + /Gy for whole-program opt & COMDAT folding.
-        # Linker: /DYNAMICBASE + /HIGHENTROPYVA (64-bit ASLR), /NXCOMPAT (DEP),
-        # /guard:cf (CFG), /CETCOMPAT (shadow-stack), /LTCG, dead-code strip.
-        $guiClArgs = "/nologo /utf-8 /O1 /Os /MT /GL /Gy /GS /guard:cf /sdl /W4 " +
-                     "/DNDEBUG /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE " +
-                     "main.c profile\profile.c app.res " +
-                     "/Fe:ProxyBridge.exe " +
-                     "/link /LTCG /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF /RELEASE " +
-                     "/DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /guard:cf /CETCOMPAT " +
-                     "user32.lib gdi32.lib comctl32.lib shell32.lib comdlg32.lib winhttp.lib advapi32.lib"
-
-        # Sources live in subfolders. rc runs from res\ so app.rc's relative paths
-        # (resource.h, app.manifest, logo.ico) resolve; it writes app.res back to gui\.
-        Push-Location "gui"
-        $guiCmd = "`"$script:foundVcvarsPath`" $script:foundArch >nul && " +
-                  "pushd res && rc /nologo /fo ..\app.res app.rc && popd && cl.exe $guiClArgs"
-        $guiOut  = cmd /c $guiCmd '2>&1'
-        $guiExit = $LASTEXITCODE
-        Pop-Location
-
-        if ($guiExit -eq 0 -and (Test-Path "gui\ProxyBridge.exe")) {
-            Move-Item "gui\ProxyBridge.exe" -Destination $OutputDir -Force
-            Write-Host "  C GUI built: ProxyBridge.exe" -ForegroundColor Gray
-            Remove-Item "gui\*.obj","gui\app.res" -Force -ErrorAction SilentlyContinue
+    # ── Unified Desktop GUI (Rust + Tauri v2, shared ../ui frontend) ─────────
+    Write-Host "`nBuilding unified Tauri v2 GUI..." -ForegroundColor Green
+    if (Get-Command cargo -ErrorAction SilentlyContinue) {
+        $tauriManifest = Resolve-Path "..\desktop-tauri\Cargo.toml"
+        cargo build --release --manifest-path $tauriManifest
+        $tauriExe = "..\desktop-tauri\target\release\proxybridge-desktop.exe"
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $tauriExe)) {
+            Copy-Item $tauriExe -Destination "$OutputDir\ProxyBridge.exe" -Force
+            Write-Host "  Tauri GUI built: ProxyBridge.exe" -ForegroundColor Gray
         } else {
-            Write-Host "  C GUI build failed!" -ForegroundColor Red
-            Write-Host $guiOut
+            Write-Host "  Tauri GUI build failed!" -ForegroundColor Red
+            exit 1
         }
     } else {
-        Write-Host "  Skipped: MSVC not found" -ForegroundColor Yellow
+        Write-Host "  Skipped: cargo (Rust) not found" -ForegroundColor Yellow
     }
 
     # ── Build CLI ────────────────────────────────────────────────────────────
