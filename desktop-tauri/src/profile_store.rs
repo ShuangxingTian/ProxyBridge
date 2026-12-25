@@ -251,6 +251,7 @@ impl ProfileStore {
     }
 
     fn legacy_profiles_dirs(&self) -> Vec<PathBuf> {
+        #[allow(unused_mut)]
         let mut dirs_to_scan = vec![self.profiles_dir.clone()];
         #[cfg(target_os = "linux")]
         {
