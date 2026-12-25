@@ -227,17 +227,17 @@ export async function openAppPickerModal(actions, onConfirm) {
 // 4. Quick Rule Templates Modal
 const RULE_TEMPLATES = [
   {
-    id: 'tpl_dev',
-    nameZh: '开发工具走默认代理',
-    nameEn: 'Dev Tools via Default Proxy',
-    descZh: 'VS Code、Cursor、git、curl、Docker 自动走默认代理',
-    descEn: 'Route VS Code, Cursor, git, curl, Docker via Default Proxy',
+    id: 'tpl_ai_agents',
+    nameZh: 'AI Agent 平台与 CLI 走默认代理',
+    nameEn: 'AI Agent Platforms & CLIs via Default Proxy',
+    descZh: 'Codex、Claude、Gemini、Antigravity（反重力）、Cursor、Windsurf、Trae、Kiro、OpenCode、Aider、Cline、Copilot、Goose、Qoder、Zed、Cherry Studio、Droid、Warp 等统一走默认代理',
+    descEn: 'Route Codex, Claude, Gemini, Antigravity, Cursor, Windsurf, Trae, Kiro, OpenCode, Aider, Cline, Copilot, Goose, Qoder, Zed, Cherry Studio, Droid, Warp & ChatGPT via Default Proxy',
     rule: {
-      name: 'Dev Tools',
-      processNames: 'com.microsoft.VSCode; Cursor; git; curl; com.docker.docker',
+      name: 'AI Agent Platforms',
+      processNames: '*antigravity*; agy; agy.exe; *codex*; *chatgpt*; *claude*; *gemini*; *cursor*; *windsurf*; *trae*; *kiro*; *opencode*; *aider*; *cline*; *copilot*; *goose*; *qoder*; *zed*; *cherrystudio*; *cherry-studio*; *droid*; warp; warp.exe',
       targetHosts: '*',
       targetPorts: '*',
-      protocol: 'TCP',
+      protocol: 'BOTH',
       action: 'DEFAULT',
       enabled: true,
       includeLocalhost: false,
@@ -392,83 +392,4 @@ export function openSimulatorModal() {
   root.querySelector('#sim-host')?.addEventListener('input', (e) => { sample.host = e.target.value; updateResult(); });
   root.querySelector('#sim-port')?.addEventListener('input', (e) => { sample.port = e.target.value; updateResult(); });
   root.querySelector('#sim-proto')?.addEventListener('change', (e) => { sample.protocol = e.target.value; updateResult(); });
-}
-
-// 6. Menu Bar / System Tray Quick Control Center Popover Preview
-export function openTrayPreviewPopover(anchorRect, actions) {
-  const root = document.getElementById('popover-root');
-  const def = store.effectiveDefaultProxy;
-
-  root.innerHTML = `
-    <div class="popover-card" style="left:${Math.min(anchorRect.left, window.innerWidth - 295)}px;top:${anchorRect.bottom + 8}px;width:280px;padding:12px;display:flex;flex-direction:column;gap:10px">
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="status-dot ${store.engineEnabled ? 'active' : 'paused'}"></span>
-          <div>
-            <div style="font-size:13px;font-weight:650">ProxyBridge</div>
-            <div style="font-size:11px;color:var(--text-secondary)">${esc(store.engineEnabled ? t('status.running') : t('status.paused'))}</div>
-          </div>
-        </div>
-        <button class="switch ${store.engineEnabled ? 'on' : ''}" id="tray-engine-sw"></button>
-      </div>
-
-      <div class="menu-divider" style="margin:0"></div>
-
-      <div class="field" style="gap:4px">
-        <span style="font-size:11px;color:var(--text-tertiary);font-weight:600">${esc(t('profile.label'))}</span>
-        <select class="select" id="tray-profile-sel" style="height:28px;font-size:12px">
-          ${store.profiles.map((p) => `<option value="${esc(p)}" ${p === store.activeProfile ? 'selected' : ''}>${esc(p)}</option>`).join('')}
-        </select>
-      </div>
-
-      ${store.proxies.length > 0 ? `
-        <div class="field" style="gap:4px">
-          <span style="font-size:11px;color:var(--text-tertiary);font-weight:600">${esc(t('overview.defaultProxy'))}</span>
-          <div style="display:flex;flex-direction:column;gap:3px">
-            ${store.proxies.slice(0, 4).map((p) => `
-              <button class="menu-item" data-tray-proxy="${esc(p.id)}" style="justify-content:space-between;padding:5px 8px">
-                <span class="cell-ellipsis" style="font-weight:${p.id === def?.id ? '600' : '450'}">${esc(proxyDisplayName(p))}</span>
-                ${p.health?.latencyMs ? `<span class="mono" style="font-size:11px;color:var(--proxy-fg)">${p.health.latencyMs}ms</span>` : ''}
-              </button>
-            `).join('')}
-          </div>
-        </div>
-      ` : ''}
-
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 2px">
-        <span style="font-size:12px">${esc(t('overview.dnsTitle'))}</span>
-        <button class="switch ${store.dnsEnabled ? 'on' : ''}" id="tray-dns-sw" style="transform:scale(0.88)"></button>
-      </div>
-
-      <div class="menu-divider" style="margin:0"></div>
-
-      <div style="display:flex;justify-content:space-between;gap:6px">
-        <button class="btn btn-sm" id="tray-open" style="flex:1">${esc(t('tray.openMain'))}</button>
-        <button class="btn btn-ghost btn-sm" id="tray-close">${esc(t('common.close'))}</button>
-      </div>
-    </div>
-  `;
-
-  root.classList.add('open');
-  root.setAttribute('aria-hidden', 'false');
-  root.onclick = (e) => { if (e.target === root) closePopover(); };
-
-  root.querySelector('#tray-engine-sw')?.addEventListener('click', async () => {
-    await actions.toggleEngine();
-    openTrayPreviewPopover(anchorRect, actions);
-  });
-  root.querySelector('#tray-dns-sw')?.addEventListener('click', async () => {
-    await actions.updateSetting('dnsEnabled', !store.dnsEnabled);
-    openTrayPreviewPopover(anchorRect, actions);
-  });
-  root.querySelector('#tray-profile-sel')?.addEventListener('change', async (e) => {
-    await actions.switchProfile(e.target.value);
-    openTrayPreviewPopover(anchorRect, actions);
-  });
-  root.querySelectorAll('[data-tray-proxy]').forEach((b) => b.addEventListener('click', async () => {
-    await actions.setDefaultProxy(b.dataset.trayProxy);
-    openTrayPreviewPopover(anchorRect, actions);
-  }));
-  root.querySelector('#tray-open')?.addEventListener('click', () => { closePopover(); actions.navigate('overview'); });
-  root.querySelector('#tray-close')?.addEventListener('click', closePopover);
 }

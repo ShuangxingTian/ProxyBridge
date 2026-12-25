@@ -9,7 +9,6 @@ import {
   openAppPickerModal,
   openTemplatesModal,
   openSimulatorModal,
-  openTrayPreviewPopover,
 } from './components/modal.js';
 import { showToast, closeContextMenu } from './components/toast.js';
 import { mountOverview, updateOverview } from './views/overview.js';
@@ -116,7 +115,6 @@ const actions = {
 
   // Profiles
   openProfilePopover(rect) { openProfilePopover(rect, actions); },
-  openTrayPreview(rect) { openTrayPreviewPopover(rect, actions); },
 
   async switchProfile(name) {
     const res = await bridge.switchProfile(name);

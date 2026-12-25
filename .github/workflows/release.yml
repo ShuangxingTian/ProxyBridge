@@ -271,10 +271,18 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Prepare empty xcconfig files for unsigned build
+      - name: Prepare xcconfig files for unsigned build
         run: |
-          touch MacOS/ProxyBridge/Signing-Config-app.xcconfig
-          touch MacOS/ProxyBridge/Signing-Config-ext.xcconfig
+          cat <<'EOF' > MacOS/ProxyBridge/Signing-Config-app.xcconfig
+          PRODUCT_NAME = ProxyBridge
+          PRODUCT_BUNDLE_IDENTIFIER = com.interceptsuite.ProxyBridge
+          PRODUCT_MODULE_NAME = ProxyBridge
+          EOF
+          cat <<'EOF' > MacOS/ProxyBridge/Signing-Config-ext.xcconfig
+          PRODUCT_NAME = com.interceptsuite.ProxyBridge.extension
+          PRODUCT_BUNDLE_IDENTIFIER = com.interceptsuite.ProxyBridge.extension
+          PRODUCT_MODULE_NAME = ProxyBridgeExtension
+          EOF
 
       - name: Build unsigned universal binary
         run: |

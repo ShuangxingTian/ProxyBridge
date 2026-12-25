@@ -56,11 +56,7 @@ export function mountOverview(root, actions) {
 
   root.innerHTML = `
     <div class="overview-header">
-      <div style="display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap">
-        <h1 class="view-title" style="font-size:18.5px">${esc(t('overview.title'))}</h1>
-        <div id="ov-header-status" style="display:flex;align-items:center;gap:8px;min-width:0"></div>
-      </div>
-      <div id="ov-header-action" style="flex-shrink:0"></div>
+      <h1 class="view-title" style="font-size:18.5px">${esc(t('overview.title'))}</h1>
     </div>
 
     <div class="overview-layout" id="ov-scroll-container">
@@ -107,7 +103,6 @@ export function mountOverview(root, actions) {
     const actionBtn = e.target.closest('[data-ov-action]');
     if (actionBtn) {
       const act = actionBtn.dataset.ovAction;
-      if (act === 'toggle-engine') return actions.toggleEngine();
       if (act === 'add-proxy') return actions.openProxyEditor(null);
       if (act === 'add-rule') return actions.openRuleEditor(null);
       if (act === 'open-templates') return actions.openTemplatesModal();
@@ -172,27 +167,7 @@ export function updateOverview(root) {
   const activeRules = store.rules.filter((r) => r.enabled).length;
   const totalRules = store.rules.length;
 
-  // 1. Compact Header Engine Status Pill & Action Button
-  const statusPillHtml = `
-    <span class="pill ${store.engineEnabled ? 'pill-proxy' : 'pill-warn'}" style="height:22px;gap:6px">
-      <span class="status-dot ${store.engineEnabled ? 'active' : 'paused'}" style="width:7px;height:7px"></span>
-      <span>${esc(store.engineEnabled ? t('overview.engineOn') : t('overview.enginePaused'))}</span>
-    </span>
-    <span style="font-size:12px;color:var(--text-tertiary)" class="cell-ellipsis">
-      ${esc(store.activeProfile)}
-    </span>
-  `;
-  setSlotIfChanged(root, 'headerStatus', '#ov-header-status', statusPillHtml);
-
-  const headerActionHtml = `
-    <button class="btn btn-sm ${store.engineEnabled ? '' : 'btn-primary'}" data-ov-action="toggle-engine">
-      ${icon(store.engineEnabled ? 'pause' : 'play', 12)}
-      <span>${esc(store.engineEnabled ? t('overview.pauseBtn') : t('overview.resumeBtn'))}</span>
-    </button>
-  `;
-  setSlotIfChanged(root, 'headerAction', '#ov-header-action', headerActionHtml);
-
-  // 2. Health Strip (compact, zero-footprint when healthy)
+  // 1. Health Strip (compact, zero-footprint when healthy)
   const healthIssues = buildHealthIssues();
   const healthHtml = healthIssues.length > 0 ? healthIssues.map((issue) => `
     <div class="callout callout-warn" style="align-items:center;padding:7px 12px">

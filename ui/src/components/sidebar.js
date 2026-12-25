@@ -21,9 +21,6 @@ export function mountSidebar(actions) {
         <div class="brand-logo">${icon('logo', 15)}</div>
         <span class="brand-name">${esc(t('appName'))}</span>
       </div>
-      <button class="btn btn-ghost btn-icon sm" id="btn-tray-preview" title="${esc(t('tray.preview'))}">
-        ${icon('tray', 14)}
-      </button>
     </div>
 
     <div class="sidebar-status-card">
@@ -85,10 +82,6 @@ export function mountSidebar(actions) {
   el.querySelector('#btn-quick-theme')?.addEventListener('click', () => {
     const isDark = document.documentElement.dataset.theme === 'dark';
     actions.setTheme(isDark ? 'light' : 'dark');
-  });
-
-  el.querySelector('#btn-tray-preview')?.addEventListener('click', (e) => {
-    actions.openTrayPreview(e.currentTarget.getBoundingClientRect());
   });
 
   updateSidebar();

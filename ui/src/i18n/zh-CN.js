@@ -20,13 +20,6 @@ export default {
   'profile.export': '导出当前配置',
   'profile.placeholder': '输入方案名称，例如：工作环境',
   'profile.activeBadge': '当前使用',
-  'tray.preview': '托盘控制面板',
-  'tray.openMain': '打开主窗口',
-
-  // Overview
-  'overview.title': '总览',
-  'overview.engineOn': '代理引擎运行中',
-  'overview.enginePaused': '代理已暂停（直连绕过）',
   'overview.pauseBtn': '暂停代理',
   'overview.resumeBtn': '恢复代理',
   'overview.defaultProxy': '默认代理节点',
@@ -59,7 +52,7 @@ export default {
   'overview.step1Title': '1. 添加一个代理节点',
   'overview.step1Desc': '支持直接从剪贴板粘贴 socks5:// 或 http:// 链接自动识别',
   'overview.step2Title': '2. 选择要走代理的应用',
-  'overview.step2Desc': '可从正在运行的应用中勾选，或直接使用常用开发工具模板',
+  'overview.step2Desc': '可从正在运行的应用中勾选，或直接使用 AI Agent 等常用模板',
 
   // Connections (4-layer Anti-Noise)
   'conn.title': '实时连接',
@@ -137,7 +130,7 @@ export default {
   'ruleEdit.editTitle': '编辑分流规则',
   'ruleEdit.fromTemplate': '从模板填充',
   'ruleEdit.name': '规则名称',
-  'ruleEdit.namePlaceholder': '选填，例如：开发工具走代理',
+  'ruleEdit.namePlaceholder': '选填，例如：AI Agent 平台走代理',
   'ruleEdit.app': '匹配应用 / 进程',
   'ruleEdit.appPlaceholder': '*（匹配全部）或选择应用',
   'ruleEdit.chooseApp': '选择应用',

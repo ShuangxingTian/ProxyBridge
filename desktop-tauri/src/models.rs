@@ -150,13 +150,13 @@ impl ProfileSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
-    #[serde(default = "default_profile_name")]
+    #[serde(default = "default_profile_name", alias = "ActiveProfileName")]
     pub active_profile: String,
     #[serde(default = "default_true")]
     pub exit_ip_check_enabled: bool,
     #[serde(default = "default_exit_endpoint")]
     pub exit_ip_endpoint: String,
-    #[serde(default)]
+    #[serde(default, alias = "StartWithWindows")]
     pub run_at_startup: bool,
     #[serde(default = "default_true")]
     pub close_to_tray: bool,

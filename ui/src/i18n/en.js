@@ -20,13 +20,6 @@ export default {
   'profile.export': 'Export Active Profile',
   'profile.placeholder': 'Profile name, e.g. Work',
   'profile.activeBadge': 'Active',
-  'tray.preview': 'Menu Bar Popover',
-  'tray.openMain': 'Open ProxyBridge',
-
-  // Overview
-  'overview.title': 'Overview',
-  'overview.engineOn': 'Proxy Engine Running',
-  'overview.enginePaused': 'Proxy Paused (Direct Bypass)',
   'overview.pauseBtn': 'Pause Proxy',
   'overview.resumeBtn': 'Resume Proxy',
   'overview.defaultProxy': 'Default Proxy',
@@ -59,7 +52,7 @@ export default {
   'overview.step1Title': '1. Add a proxy server',
   'overview.step1Desc': 'Paste a socks5:// or http:// URL straight from your clipboard',
   'overview.step2Title': '2. Pick apps to route',
-  'overview.step2Desc': 'Select running apps visually or apply a quick template',
+  'overview.step2Desc': 'Select running apps visually or apply an AI Agent / quick template',
 
   // Connections
   'conn.title': 'Connections',
@@ -137,7 +130,7 @@ export default {
   'ruleEdit.editTitle': 'Edit Routing Rule',
   'ruleEdit.fromTemplate': 'Use Template',
   'ruleEdit.name': 'Rule Name',
-  'ruleEdit.namePlaceholder': 'Optional, e.g. Dev Tools via Proxy',
+  'ruleEdit.namePlaceholder': 'Optional, e.g. AI Agent Platforms via Proxy',
   'ruleEdit.app': 'Application / Process',
   'ruleEdit.appPlaceholder': '* (All apps) or pick visually',
   'ruleEdit.chooseApp': 'Choose App',
