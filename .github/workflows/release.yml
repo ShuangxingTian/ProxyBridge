@@ -207,7 +207,7 @@ jobs:
           retention-days: 30
 
   android:
-    name: Android (APK, unsigned)
+    name: Android (APK)
     needs: prepare-release
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -232,19 +232,18 @@ jobs:
       - name: Fetch hev-socks5-tunnel
         run: bash Android/fetch-hev.sh
 
-      - name: Build Android debug and release APKs
-        run: gradle -p Android assembleDebug assembleRelease
+      - name: Build installable Android APK
+        run: gradle -p Android assembleDebug
 
-      - name: Collect APKs
+      - name: Collect APK
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
         run: |
           mkdir -p dist-android
-          cp Android/app/build/outputs/apk/debug/app-debug.apk "dist-android/ProxyBridge-Android-v${VERSION}-debug.apk"
-          cp Android/app/build/outputs/apk/release/app-release-unsigned.apk "dist-android/ProxyBridge-Android-v${VERSION}-release-unsigned.apk"
+          cp Android/app/build/outputs/apk/debug/app-debug.apk "dist-android/ProxyBridge-Android-v${VERSION}.apk"
           ls -lh dist-android
 
-      - name: Upload Android APKs to Release
+      - name: Upload Android APK to Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare-release.outputs.tag }}
@@ -260,7 +259,7 @@ jobs:
   macos:
     name: macOS (Universal App, unsigned)
     needs: prepare-release
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Checkout code
@@ -326,7 +325,7 @@ jobs:
   ios:
     name: iOS (IPA, unsigned)
     needs: prepare-release
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Checkout code
