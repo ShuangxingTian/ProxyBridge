@@ -1,0 +1,374 @@
+name: Release ProxyBridge (All Platforms)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create/update (e.g. v4.4.0)'
+        required: true
+        default: 'v4.4.0'
+        type: string
+      prerelease:
+        description: 'Mark release as pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Resolve tag and ensure GitHub Release exists
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; uploading assets will update it."
+          else
+            FLAGS=(--title "ProxyBridge $TAG" --generate-notes)
+            if [ "$INPUT_PRERELEASE" = "true" ]; then
+              FLAGS+=(--prerelease)
+            fi
+            gh release create "$TAG" "${FLAGS[@]}"
+          fi
+
+  windows:
+    name: Windows (Installer, unsigned)
+    needs: prepare-release
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis -y
+
+      - name: Install NSIS EnVar plugin
+        shell: pwsh
+        run: |
+          $nsisPluginDir = "C:\Program Files (x86)\NSIS\Plugins\x86-unicode"
+          $url = "https://nsis.sourceforge.io/mediawiki/images/7/7f/EnVar_plugin.zip"
+          $expectedHash = "E9AA92DE351345ED82795251D838F1AE9041BA35AF9D381A5780C7843B01F56A"
+          Invoke-WebRequest -Uri $url -OutFile "EnVar.zip" -UseBasicParsing
+          $actualHash = (Get-FileHash "EnVar.zip" -Algorithm SHA256).Hash
+          if ($actualHash -ne $expectedHash) {
+            Write-Error "EnVar.zip SHA256 mismatch! Expected: $expectedHash  Got: $actualHash"
+            exit 1
+          }
+          Expand-Archive -Path "EnVar.zip" -DestinationPath "EnVar"
+          Copy-Item "EnVar\Plugins\x86-unicode\EnVar.dll" -Destination $nsisPluginDir -Force
+
+      - name: Download WinDivert
+        shell: pwsh
+        run: |
+          $url = "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip"
+          $expectedHash = "63CB41763BB4B20F600B6DE04E991A9C2BE73279E317D4D82F237B150C5F3F15"
+          Invoke-WebRequest -Uri $url -OutFile "WinDivert.zip" -UseBasicParsing
+          $actualHash = (Get-FileHash "WinDivert.zip" -Algorithm SHA256).Hash
+          if ($actualHash -ne $expectedHash) {
+            Write-Error "WinDivert.zip SHA256 mismatch! Expected: $expectedHash  Got: $actualHash"
+            exit 1
+          }
+          Expand-Archive -Path "WinDivert.zip" -DestinationPath "C:\"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Windows installer (no signing)
+        shell: pwsh
+        working-directory: Windows
+        run: .\compile.ps1 -NoSign
+
+      - name: Upload Windows installer to Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          $files = Get-ChildItem Windows/output/ProxyBridge-Setup-*.exe
+          if (-not $files) {
+            Write-Error "No ProxyBridge-Setup-*.exe found in Windows/output/"
+            exit 1
+          }
+          gh release upload "$env:TAG" $files --clobber
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ProxyBridge-Windows-${{ needs.prepare-release.outputs.tag }}
+          path: Windows/output/ProxyBridge-Setup-*.exe
+          retention-days: 30
+
+  linux:
+    name: Linux (${{ matrix.arch }})
+    needs: prepare-release
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+            archive_prefix: ProxyBridge-Linux-x64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            archive_prefix: ProxyBridge-Linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            gcc \
+            make \
+            bzip2 \
+            clang \
+            linux-tools-common \
+            linux-tools-generic \
+            libbpf-dev \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            pkg-config
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Locate bpftool
+        shell: bash
+        run: bash Linux/ci/find-bpftool.sh
+
+      - name: Build Linux library, CLI, and Tauri v2 GUI
+        shell: bash
+        run: |
+          cd Linux
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Package Linux archive
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+          ARCHIVE_PREFIX: ${{ matrix.archive_prefix }}
+        run: |
+          ARCHIVE_NAME="${ARCHIVE_PREFIX}-v${VERSION}.tar.gz"
+          cd Linux/output
+          tar -czf "../../$ARCHIVE_NAME" ./*
+          cd ../..
+          ls -lh "$ARCHIVE_NAME"
+
+      - name: Upload Linux archive to Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+          ARCHIVE_PREFIX: ${{ matrix.archive_prefix }}
+        run: gh release upload "$TAG" "${ARCHIVE_PREFIX}-v"*.tar.gz --clobber
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ProxyBridge-Linux-${{ matrix.arch }}-${{ needs.prepare-release.outputs.tag }}
+          path: ProxyBridge-Linux*-v*.tar.gz
+          retention-days: 30
+
+  android:
+    name: Android (APK, unsigned)
+    needs: prepare-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+
+      - name: Fetch hev-socks5-tunnel
+        run: bash Android/fetch-hev.sh
+
+      - name: Build Android debug and release APKs
+        run: gradle -p Android assembleDebug assembleRelease
+
+      - name: Collect APKs
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+        run: |
+          mkdir -p dist-android
+          cp Android/app/build/outputs/apk/debug/app-debug.apk "dist-android/ProxyBridge-Android-v${VERSION}-debug.apk"
+          cp Android/app/build/outputs/apk/release/app-release-unsigned.apk "dist-android/ProxyBridge-Android-v${VERSION}-release-unsigned.apk"
+          ls -lh dist-android
+
+      - name: Upload Android APKs to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: gh release upload "$TAG" dist-android/*.apk --clobber
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ProxyBridge-Android-${{ needs.prepare-release.outputs.tag }}
+          path: dist-android/*.apk
+          retention-days: 30
+
+  macos:
+    name: macOS (Universal App, unsigned)
+    needs: prepare-release
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Set up Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Prepare empty xcconfig files for unsigned build
+        run: |
+          touch MacOS/ProxyBridge/Signing-Config-app.xcconfig
+          touch MacOS/ProxyBridge/Signing-Config-ext.xcconfig
+
+      - name: Build unsigned universal binary
+        run: |
+          cd MacOS/ProxyBridge
+          xcodebuild \
+            -project ProxyBridge.xcodeproj \
+            -scheme ProxyBridge \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            DEVELOPMENT_TEAM="" \
+            clean build
+
+      - name: Package macOS app archive
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+        run: |
+          APP_PATH="MacOS/ProxyBridge/build/DerivedData/Build/Products/Release/ProxyBridge.app"
+          ZIP_NAME="ProxyBridge-macOS-v${VERSION}-Universal-unsigned.zip"
+          ditto -c -k --keepParent "$APP_PATH" "$ZIP_NAME"
+          ls -lh "$ZIP_NAME"
+
+      - name: Upload macOS archive to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: gh release upload "$TAG" ProxyBridge-macOS-*-Universal-unsigned.zip --clobber
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ProxyBridge-macOS-${{ needs.prepare-release.outputs.tag }}
+          path: ProxyBridge-macOS-*-Universal-unsigned.zip
+          retention-days: 30
+
+  ios:
+    name: iOS (IPA, unsigned)
+    needs: prepare-release
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Set up Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build hev-socks5-tunnel
+        run: bash iOS/Vendor/build-hev.sh
+
+      - name: Generate Xcode project and build unsigned Release
+        run: |
+          cd iOS
+          xcodegen generate
+          xcodebuild \
+            -project ProxyBridge.xcodeproj \
+            -target ProxyBridge \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            SYMROOT="$RUNNER_TEMP/build-Release" \
+            build
+
+      - name: Package unsigned IPA
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+        run: |
+          APP_PATH="$RUNNER_TEMP/build-Release/Release-iphoneos/ProxyBridge.app"
+          test -d "$APP_PATH/PlugIns/Tunnel.appex"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/ProxyBridge.app"
+          IPA_NAME="$PWD/ProxyBridge-iOS-v${VERSION}-unsigned.ipa"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$IPA_NAME" Payload)
+          ls -lh "$IPA_NAME"
+
+      - name: Upload iOS IPA to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: gh release upload "$TAG" ProxyBridge-iOS-*-unsigned.ipa --clobber
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ProxyBridge-iOS-${{ needs.prepare-release.outputs.tag }}
+          path: ProxyBridge-iOS-*-unsigned.ipa
+          retention-days: 30

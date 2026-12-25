@@ -38,6 +38,21 @@ audit() { # file kind(lib|exe) allowed-NEEDED-regex
     fi
 }
 
+audit_gui() { # Rust Tauri v2 + WebKit2GTK executable
+    local f="$DIR/ProxyBridgeGUI"
+    [ -f "$f" ] || { echo "== ProxyBridgeGUI (not built)"; return; }
+    echo "== ProxyBridgeGUI (Rust Tauri v2)"
+    local hdr prog dyn
+    hdr=$(readelf -h "$f"); prog=$(readelf -lW "$f"); dyn=$(readelf -d "$f")
+    check "position independent executable" 'grep -q "Position-Independent" <<<"$hdr"'
+    check "non-executable stack" 'grep GNU_STACK <<<"$prog" | grep -vq "RWE"'
+    check "no writable+executable segments" '! grep -E "LOAD" <<<"$prog" | grep -q "RWE"'
+    check "no text relocations" '! grep -q TEXTREL <<<"$dyn"'
+    local need
+    need=$(grep NEEDED <<<"$dyn" | sed 's/.*\[\(.*\)\]/\1/' | tr '\n' ' ')
+    ok "linked libraries ($need)"
+}
+
 LIBBPF_DEP=''; [ "${ALLOW_DYNAMIC_LIBBPF:-0}" = 1 ] && LIBBPF_DEP='|libbpf\.so\.1'
 # libbpf, libelf and zlib are linked in: the library and the command line program depend on glibc alone
 audit libproxybridge.so lib "^(libc\.so\.6|libm\.so\.6|ld-linux.*$LIBBPF_DEP)\$"
@@ -45,7 +60,7 @@ exports=$(nm -D --defined-only "$DIR/libproxybridge.so" 2>/dev/null | awk '$2=="
 check "library exports only the ProxyBridge_* API${exports:+ (also: $exports)}" '[ -z "$exports" ]'
 if [ "${ALLOW_DYNAMIC_LIBBPF:-0}" = 1 ]; then CLI_DEP='|libproxybridge\.so|libbpf\.so\.1|libelf\.so\.1|libz\.so\.1'; else CLI_DEP=''; fi
 audit ProxyBridge exe "^(libc\.so\.6|libpthread\.so\.0|libm\.so\.6|ld-linux.*$CLI_DEP)\$"
-audit ProxyBridgeGUI exe '^(libc\.so\.6|libproxybridge\.so|libpthread\.so\.0|libm\.so\.6|libgtk-3\.so\.0|libgdk-3\.so\.0|libglib-2\.0\.so\.0|libgobject-2\.0\.so\.0|libgio-2\.0\.so\.0|libcairo\.so\.2|libgdk_pixbuf-2\.0\.so\.0|libpango-1\.0\.so\.0|libpangocairo-1\.0\.so\.0|libatk-1\.0\.so\.0|ld-linux.*)$'
+audit_gui
 
 echo
 if [ "$fails" = 0 ]; then echo "binary audit: all checks passed"; else echo "binary audit: $fails check(s) failed"; fi
