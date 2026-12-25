@@ -295,6 +295,14 @@
   background: var(--bg-hover);
 }
 
+.dash-route-pill {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+}
+
 .dash-app-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

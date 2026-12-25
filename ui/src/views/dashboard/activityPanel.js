@@ -1,7 +1,17 @@
 import { store } from '../../state.js';
 import { t } from '../../i18n/index.js';
 import { appAvatar, appDisplayMeta } from '../../icons.js';
-import { esc, isSystemNoiseProcess, matchPatternList } from '../../utils.js';
+import { esc, isSystemNoiseProcess, matchPatternList, proxyDisplayName } from '../../utils.js';
+
+function formatRouteBadge(c) {
+  const raw = String(c.routeLabel || '');
+  if (c.routeKind === 'proxy') {
+    const matched = store.proxies.find((p) => p.host && p.port && raw.includes(`${p.host}:${p.port}`));
+    if (matched) return proxyDisplayName(matched);
+    return raw.replace(/^Proxy\s+/i, '');
+  }
+  return raw;
+}
 
 export function collectUnproxiedApps() {
   const map = new Map();
@@ -80,7 +90,7 @@ export function renderActivityPanelHtml(unproxiedMap) {
           <span class="mono cell-ellipsis" style="font-size:11.5px;color:var(--text-secondary)">${esc(c.destination)}:${esc(c.port)}</span>
           <span class="mono" style="font-size:11px;color:var(--text-tertiary)">${esc(c.protocol || 'TCP')}</span>
           <div style="display:flex;justify-content:flex-end;min-width:0">
-            <span class="pill ${c.routeKind === 'block' ? 'pill-block' : 'pill-proxy'}">${esc(c.routeLabel)}</span>
+            <span class="pill ${c.routeKind === 'block' ? 'pill-block' : 'pill-proxy'} dash-route-pill" title="${esc(c.routeLabel)}">${esc(formatRouteBadge(c))}</span>
           </div>
         </div>
       `;

@@ -490,6 +490,12 @@ pub fn run() {
             }
             tray_builder.build(app)?;
 
+            if let Some(win) = app.get_webview_window("main") {
+                if let Ok(win_icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128.png")) {
+                    let _ = win.set_icon(win_icon);
+                }
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {

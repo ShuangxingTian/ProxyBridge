@@ -234,7 +234,7 @@ const RULE_TEMPLATES = [
     descEn: 'Route Antigravity, Codex, ChatGPT, Claude, Gemini, Grok, and Cursor via Default Proxy',
     rule: {
       name: 'AI Agent Platforms',
-      processNames: '*antigravity*; agy; agy.exe; language_server_*; *codex*; *chatgpt*; *claude*; *gemini*; *grok*; *cursor*',
+      processNames: '*antigravity*; agy; agy.exe; *language_server*; *codex*; *chatgpt*; *claude*; *gemini*; *grok*; *cursor*',
       targetHosts: '*',
       targetPorts: '*',
       protocol: 'BOTH',
