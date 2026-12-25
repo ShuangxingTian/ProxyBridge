@@ -82,11 +82,13 @@ for web_port in (18081, 18082, 18083, 18084, 18085, 18086, 18087, 18088, 18090):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 udp_sources = {}
+echo_ready = {p: threading.Event() for p in (19001, 19002, 19003)}
 
 
 def udp_echo(port):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", port))
+    echo_ready[port].set()
     while True:
         data, addr = sock.recvfrom(2000)
         udp_sources.setdefault(port, []).append(addr[1])
@@ -96,6 +98,8 @@ def udp_echo(port):
 for udp_port in (19001, 19002, 19003):
     threading.Thread(target=udp_echo, args=(udp_port,), daemon=True).start()
 
+if not all(event.wait(3) for event in echo_ready.values()):
+    raise RuntimeError("UDP echo fixtures failed to bind")
 open(EVENTS, "w").close()
 proxies_process = subprocess.Popen([sys.executable, SERVERS], env=dict(os.environ, PB_EVENTS=EVENTS),
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -209,12 +213,17 @@ try:
 
     control3, relay3 = associate()
     client3 = udp_client()
-    client3.settimeout(5)
+    client3.settimeout(2)
     udp_send(client3, relay3, "127.0.0.1", 19003, b"viahttp")
     try:
-        check("UDP for an HTTP proxy goes direct", client3.recvfrom(2000)[0].endswith(b"echo:viahttp"))
+        client3.recvfrom(2000)
+        check("UDP for an HTTP proxy is blocked under default fallback policy", False, "unexpected direct reply")
+    except socket.timeout:
+        check("blocked UDP never reached target", not udp_sources.get(19003))
+        udp_send(client3, relay3, "127.0.0.1", 19001, b"still-alive")
+        check("same relay remains usable", client3.recvfrom(2000)[0].endswith(b"echo:still-alive"))
     except OSError as error:
-        check("UDP for an HTTP proxy goes direct", False, error)
+        check("UDP block test socket failed", False, error)
     check("the HTTP proxy was not used for it", not [e for e in events() if e["kind"] == "connect" and e.get("port") == 19003])
 
     query = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01"

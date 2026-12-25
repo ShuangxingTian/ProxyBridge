@@ -19,6 +19,10 @@ final class Labels {
         return context.getResources().getStringArray(R.array.rule_protocols);
     }
 
+    static String[] fallbackPolicies(Context context) {
+        return context.getResources().getStringArray(R.array.fallback_policies);
+    }
+
     static String action(Context context, RuleAction action) {
         return actions(context)[action.ordinal()];
     }

@@ -10,4 +10,8 @@
         <item>TCP</item>
         <item>UDP</item>
     </string-array>
+    <string-array name="fallback_policies">
+        <item>Block</item>
+        <item>Direct</item>
+    </string-array>
 </resources>

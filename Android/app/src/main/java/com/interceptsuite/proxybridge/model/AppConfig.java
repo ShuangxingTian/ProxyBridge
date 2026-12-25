@@ -10,6 +10,8 @@ public final class AppConfig {
     public final List<ProxyConfig> proxies = new ArrayList<>();
     public final List<ProxyRule> rules = new ArrayList<>();
     public RuleAction defaultAction = RuleAction.DIRECT;
+    /** Policy when a PROXY rule's target proxy is unavailable. Defaults to BLOCK (fail-closed). */
+    public ProxyFallbackPolicy proxyFallbackPolicy = ProxyFallbackPolicy.BLOCK;
     public AppMode appMode = AppMode.ALL;
     public final Set<String> packages = new LinkedHashSet<>();
 
@@ -22,14 +24,9 @@ public final class AppConfig {
         return null;
     }
 
-    /** Removes a proxy. A rule that pointed at it falls back to the default proxy. */
+    /** Keep explicit IDs so the configured fallback policy handles a removed target. */
     public void removeProxy(String id) {
         proxies.removeIf(proxy -> proxy.id.equals(id));
-        for (ProxyRule rule : rules) {
-            if (id.equals(rule.proxyId)) {
-                rule.proxyId = null;
-            }
-        }
     }
 
     public ProxyConfig defaultProxy() {

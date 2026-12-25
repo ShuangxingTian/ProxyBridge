@@ -23,6 +23,10 @@ typedef enum {
 } ProxyType;
 #define PB_MAX_HOPS 6
 
+struct pbp_profile;
+/* Only for a complete profile validated by pbp_parse. */
+PB_API bool ProxyBridge_ReplaceProfile(const struct pbp_profile *profile, char *err, size_t en);
+
 typedef enum {
     RULE_ACTION_PROXY = 0,
     RULE_ACTION_DIRECT = 1,

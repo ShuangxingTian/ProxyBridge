@@ -8,6 +8,15 @@ enum RuleAction: String, Codable, CaseIterable {
     var label: String { rawValue.capitalized }
 }
 
+/// What happens when a PROXY rule cannot use its target proxy (missing proxy, empty list, or UDP via HTTP proxy).
+/// Explicit DIRECT rules are never affected by this policy.
+enum ProxyFallbackPolicy: String, Codable, CaseIterable {
+    case block
+    case direct
+
+    var label: String { self == .block ? "Block" : "Direct" }
+}
+
 enum RuleProtocol: String, Codable, CaseIterable {
     case any
     case tcp

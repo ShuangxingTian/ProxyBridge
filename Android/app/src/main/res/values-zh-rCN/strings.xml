@@ -40,6 +40,8 @@
     <string name="rules_empty">暂无规则</string>
     <string name="rules_footer">规则按从上到下顺序匹配。长按拖动排序，滑动删除。</string>
     <string name="default_action">未命中规则时</string>
+    <string name="proxy_fallback_policy">代理不可用时</string>
+    <string name="proxy_fallback_policy_help">仅当代理规则的目标代理不可用（节点不存在、未配置代理或 HTTP 代理遇到 UDP）时生效。显式直连规则始终直连。</string>
     <string name="proxies_title">代理</string>
     <string name="proxies_empty">暂无代理</string>
     <string name="proxies_footer">第一个代理为默认代理，未指定代理的规则将使用它。长按拖动排序，滑动删除。</string>
@@ -53,6 +55,7 @@
     <string name="rule_proxy">代理：%1$s</string>
     <string name="rule_default_proxy">默认代理</string>
     <string name="no_proxy">无代理</string>
+    <string name="missing_proxy">代理不存在</string>
 
     <string name="editor_save">保存</string>
     <string name="editor_delete">删除</string>
@@ -93,7 +96,9 @@
     <string name="rule_protocol">协议</string>
     <string name="rule_action">动作</string>
     <string name="rule_proxy_label">代理</string>
-    <string name="rule_http_udp">HTTP 代理不支持转发 UDP，命中此规则的 UDP 流量将直连。</string>
+    <string name="rule_http_udp">HTTP 代理不支持转发 UDP，UDP 流量将按回退策略处理。</string>
+    <string name="rule_http_udp_block">HTTP 代理不支持转发 UDP，当前回退策略下命中此规则的 UDP 流量将被拦截。</string>
+    <string name="rule_http_udp_direct">HTTP 代理不支持转发 UDP，当前回退策略下命中此规则的 UDP 流量将直连。</string>
 
     <string name="apps_title">应用范围</string>
     <string name="apps_help">仅进入隧道的应用会受 ProxyBridge 影响，其余应用正常直连。</string>

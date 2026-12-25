@@ -27,6 +27,7 @@ public class ConfigJsonTest {
         rule.enabled = false;
         config.rules.add(rule);
         config.defaultAction = RuleAction.PROXY;
+        config.proxyFallbackPolicy = ProxyFallbackPolicy.DIRECT;
         config.appMode = AppMode.ONLY_SELECTED;
         config.packages.add("com.example.app");
 
@@ -45,6 +46,7 @@ public class ConfigJsonTest {
         assertEquals(RuleProtocol.TCP, r.protocol);
         assertEquals(false, r.enabled);
         assertEquals(RuleAction.PROXY, read.defaultAction);
+        assertEquals(ProxyFallbackPolicy.DIRECT, read.proxyFallbackPolicy);
         assertEquals(AppMode.ONLY_SELECTED, read.appMode);
         assertTrue(read.packages.contains("com.example.app"));
     }
@@ -54,10 +56,11 @@ public class ConfigJsonTest {
         assertTrue(ConfigJson.fromJson("").proxies.isEmpty());
         assertTrue(ConfigJson.fromJson("{not json").rules.isEmpty());
         assertEquals(AppMode.ALL, ConfigJson.fromJson("{}").appMode);
+        assertEquals(ProxyFallbackPolicy.BLOCK, ConfigJson.fromJson("{}").proxyFallbackPolicy);
     }
 
     @Test
-    public void removingProxyClearsRuleReferences() {
+    public void removingProxyPreservesExplicitTarget() {
         AppConfig config = new AppConfig();
         config.proxies.add(new ProxyConfig("p1"));
         ProxyRule rule = new ProxyRule("r1");
@@ -65,6 +68,6 @@ public class ConfigJsonTest {
         config.rules.add(rule);
         config.removeProxy("p1");
         assertTrue(config.proxies.isEmpty());
-        assertEquals(null, config.rules.get(0).proxyId);
+        assertEquals("p1", config.rules.get(0).proxyId);
     }
 }

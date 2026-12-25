@@ -107,6 +107,9 @@ static DWORD WINAPI TestThread(LPVOID arg)
 }
 
 // request dispatch. Returns FALSE if the request was malformed.
+typedef BOOL (*RuleTransactionFn)(UINT32);
+static RuleTransactionFn rule_transaction;
+
 static BOOL Dispatch(const BYTE *req, DWORD reqLen, PbW *resp)
 {
     PbR r; PbR_Init(&r, req, reqLen);
@@ -120,7 +123,20 @@ static BOOL Dispatch(const BYTE *req, DWORD reqLen, PbW *resp)
 
     switch (op)
     {
-    case PBOP_HELLO: ret = PB_PROTO_VERSION; break;
+    case PBOP_HELLO:
+        // Extended HELLO is opt-in so existing v6 CLI responses stay unchanged.
+        if (reqLen == 8) {
+            PbW_U32(resp, PB_PROTO_VERSION);
+            PbW_U32(resp, rule_transaction != NULL);
+            return TRUE;
+        }
+        ret = PB_PROTO_VERSION; break;
+    case PBOP_RULE_TRANSACTION: {
+        UINT32 mode = PbR_U32(&r);
+        if (!r.ok) return FALSE;
+        ret = rule_transaction && rule_transaction(mode);
+        break;
+    }
 
     case PBOP_ADD_PROXY: {
         UINT32 type = PbR_U32(&r); PbR_Str(&r, ip, sizeof(ip), NULL); UINT32 port = PbR_U32(&r);
@@ -275,6 +291,7 @@ static void ServeClient(void)
 
     // fresh engine for every client
     if (!PB_LoadDirect(&g_api)) return;
+    rule_transaction = (RuleTransactionFn)(void*)GetProcAddress(g_api.dll, "ProxyBridge_RuleTransaction");
     g_api.SetLogCallback(OnLog);
     g_api.SetConnectionCallback(OnConn);
     InterlockedExchange(&g_evt_live, 1);
@@ -291,6 +308,7 @@ static void ServeClient(void)
 
     // client gone: stop capture and unload the engine (DllMain detach frees rules/configs)
     InterlockedExchange(&g_evt_live, 0);
+    if (rule_transaction) rule_transaction(3);
     if (g_api.Stop) g_api.Stop();
     if (g_api.SetLogCallback) g_api.SetLogCallback(NULL);
     if (g_api.SetConnectionCallback) g_api.SetConnectionCallback(NULL);

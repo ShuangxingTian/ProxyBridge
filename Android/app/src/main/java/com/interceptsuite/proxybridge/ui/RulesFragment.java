@@ -15,6 +15,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.interceptsuite.proxybridge.R;
 import com.interceptsuite.proxybridge.model.AppConfig;
 import com.interceptsuite.proxybridge.model.ProxyConfig;
+import com.interceptsuite.proxybridge.model.ProxyFallbackPolicy;
 import com.interceptsuite.proxybridge.model.ProxyRule;
 import com.interceptsuite.proxybridge.model.RuleAction;
 
@@ -83,11 +84,12 @@ public final class RulesFragment extends EditableListFragment<ProxyRule> {
 
     private String proxyName(String proxyId) {
         AppConfig config = store().config();
-        ProxyConfig proxy = proxyId == null ? null : config.proxy(proxyId);
-        if (proxy == null) {
-            proxy = config.defaultProxy();
+        if (proxyId != null) {
+            ProxyConfig exact = config.proxy(proxyId);
+            return exact == null ? getString(R.string.missing_proxy) : exact.displayName();
         }
-        return proxy == null ? getString(R.string.no_proxy) : proxy.displayName();
+        ProxyConfig def = config.defaultProxy();
+        return def == null ? getString(R.string.no_proxy) : def.displayName();
     }
 
     @Override
@@ -105,6 +107,10 @@ public final class RulesFragment extends EditableListFragment<ProxyRule> {
         MaterialButtonToggleGroup group = header.findViewById(R.id.default_action);
         Toggles.fill(group, Labels.actions(requireContext()), store().config().defaultAction.ordinal(),
                 index -> store().update(config -> config.defaultAction = RuleAction.values()[index]));
+        MaterialButtonToggleGroup fallbackGroup = header.findViewById(R.id.fallback_policy);
+        Toggles.fill(fallbackGroup, Labels.fallbackPolicies(requireContext()),
+                store().config().proxyFallbackPolicy.ordinal(),
+                index -> store().update(config -> config.proxyFallbackPolicy = ProxyFallbackPolicy.values()[index]));
         return header;
     }
 }

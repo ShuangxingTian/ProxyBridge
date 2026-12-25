@@ -12,9 +12,9 @@ clang -c "$SRC/Tunnel/SystemDNS.c" -I "$SRC/Tunnel" -o "$TMP/SystemDNS.o"
 mkdir "$TMP/main"
 cp "$HERE/logic_tests.swift" "$TMP/main/main.swift"
 swiftc -o "$TMP/router" -lresolv -import-objc-header "$SRC/Tunnel/Tunnel-Bridging-Header.h" \
-    "$TMP/main/main.swift" "$TMP/SystemDNS.o" "$SRC"/Shared/*.swift \
+    "$TMP/main/main.swift" "$HERE/../../tests/SharedSuite.swift" "$TMP/SystemDNS.o" "$SRC"/Shared/*.swift \
     $(ls "$SRC"/Tunnel/*.swift | grep -v 'HevTunnel\|PacketTunnelProvider') 2>"$TMP/build.log" \
     || { grep -E "error:" "$TMP/build.log" | head; exit 1; }
 
-"$TMP/router"
+PB_SHARED_CASES="$HERE/../../tests/shared_rule_cases.json" "$TMP/router"
 python3 "$HERE/router_e2e.py" "$TMP/router"

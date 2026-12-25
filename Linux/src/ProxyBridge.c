@@ -1,3 +1,4 @@
+#include "../profile/pb_profile.h"
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <netdb.h>
@@ -323,10 +324,8 @@ static void warn_udp_over_http_locked(void)
     }
 }
 
-static void rebuild_views_locked(void)
+static void populate_views_locked(void)
 {
-    free(G.views);
-    G.views = calloc(G.nrules ? G.nrules : 1, sizeof *G.views);
     G.nviews = G.views ? G.nrules : 0;
     bool names = false, localhost = false;
     for (size_t i = 0; i < G.nviews; i++) {
@@ -353,15 +352,27 @@ static void rebuild_views_locked(void)
     atomic_store(&G.has_localhost, localhost);
 }
 
-static void sync_locked(void)
+static void rebuild_views_locked(void)
+{
+    free(G.views);
+    G.views = calloc(G.nrules ? G.nrules : 1, sizeof *G.views);
+    populate_views_locked();
+}
+
+static bool sync_locked(void)
 {
     rebuild_views_locked();
-    if (!G.running) return;
-    if (G.batch > 0) { G.batch_dirty = true; return; }
-    if (pb_bpf_sync(G.views, G.nviews) != 0) pb_core_log("failed to apply rules to the kernel datapath");
+    if (!G.views && G.nrules) return false;
+    if (!G.running) return true;
+    if (G.batch > 0) { G.batch_dirty = true; return true; }
+    if (pb_bpf_sync(G.views, G.nviews) != 0) {
+        pb_core_log("failed to apply rules to the kernel datapath");
+        return false;
+    }
     pb_bpf_set_flags(atomic_load(&G.traffic_logging), atomic_load(&G.dns_via_proxy));
     rearm_all_locked();
     warn_udp_over_http_locked();
+    return true;
 }
 
 static bool is_loopback(const struct pb_orig *o)
@@ -645,6 +656,108 @@ static void fill_proxy(struct pb_proxy *p, const char *name, ProxyType type, con
     p->nhops = nhops;
     snprintf(p->user, sizeof p->user, "%s", user ? user : "");
     snprintf(p->pass, sizeof p->pass, "%s", pass ? pass : "");
+}
+
+// Build an independent candidate. No mutation on parse failure, client EOF or a busy CLI batch.
+static uint32_t mapped_id(const struct pbp_profile *p, uint32_t id, uint32_t base)
+{
+    for (size_t i = 0; i < p->nproxies; ++i)
+        if (p->proxies[i].id == id) return base + (uint32_t)i;
+    return 0;
+}
+
+bool ProxyBridge_ReplaceProfile(const struct pbp_profile *p, char *err, size_t en)
+{
+    if (p->nproxies > MAX_PROXIES || p->nrules > PB_MAX_RULES) {
+        set_err(err, en, "profile exceeds engine capacity");
+        return false;
+    }
+    struct pb_rule *rules = calloc(p->nrules + 1, sizeof *rules);
+    struct pb_rule_view *views = calloc(p->nrules + 1, sizeof *views);
+    struct pb_proxy *saved = malloc(sizeof G.proxies);
+    size_t count = 0;
+    bool ok = false;
+    if (!rules || !views || !saved) { set_err(err, en, "out of memory"); goto done; }
+    for (size_t i = 0; i < p->nproxies; ++i) {
+        const struct pbp_proxy *x = &p->proxies[i];
+        if (x->type != PROXY_TYPE_CHAIN && !valid_proxy(x->host, x->port, err, en)) goto done;
+    }
+    for (; count < p->nrules; ++count) {
+        const struct pbp_rule *r = &p->rules[count];
+        if (!pb_rule_parse(&rules[count], r->process, r->hosts, r->ports, err, en)) goto done;
+        rules[count].enabled = r->enabled;
+        rules[count].localhost = r->localhost;
+        rules[count].protocol = (RuleProtocol)r->protocol;
+        rules[count].action = (RuleAction)r->action;
+    }
+
+    pthread_rwlock_wrlock(&G.lock);
+    if (G.batch || (p->nproxies && G.next_proxy_id + p->nproxies > UINT16_MAX + 1u)) {
+        set_err(err, en, "batch active or proxy ID space exhausted");
+        pthread_rwlock_unlock(&G.lock);
+        goto done;
+    }
+    const size_t old_n = G.nproxies, old_count = G.nrules;
+    const uint32_t base = G.next_proxy_id, old_default = G.default_proxy;
+    struct pb_rule *old_rules = G.rules;
+    struct pb_rule_view *old_views = G.views;
+    const size_t old_nviews = G.nviews;
+    memcpy(saved, G.proxies, sizeof G.proxies);
+    G.nproxies = p->nproxies;
+    G.default_proxy = mapped_id(p, p->default_proxy_id, base);
+    for (size_t i = 0; i < p->nproxies; ++i) {
+        const struct pbp_proxy *x = &p->proxies[i];
+        uint32_t hops[PB_MAX_HOPS] = {0};
+        for (int k = 0; k < x->nhops; ++k) hops[k] = mapped_id(p, x->hops[k], base);
+        struct pb_proxy *dst = &G.proxies[i];
+        memset(dst, 0, sizeof *dst);
+        dst->id = base + (uint32_t)i;
+        dst->send_domain = x->send_domain;
+        fill_proxy(dst, x->name, (ProxyType)x->type, x->host, x->port, x->user, x->pass, hops, x->nhops);
+    }
+    for (size_t i = 0; i < count; ++i) {
+        rules[i].id = G.next_rule_id + (uint32_t)i;
+        rules[i].proxy_id = mapped_id(p, p->rules[i].proxy_id, base);
+    }
+    G.rules = rules;
+    G.nrules = count;
+    G.views = views;
+    populate_views_locked();
+    if (G.running && pb_bpf_sync(G.views, G.nviews) != 0) {
+        memcpy(G.proxies, saved, sizeof G.proxies);
+        G.nproxies = old_n;
+        G.default_proxy = old_default;
+        G.rules = old_rules;
+        G.nrules = old_count;
+        G.views = old_views;
+        populate_views_locked();
+        G.nviews = old_nviews;
+        int rc = pb_bpf_sync(G.views, G.nviews);
+        set_err(err, en, rc ? "kernel apply and rollback failed" : "kernel rejected profile, restored previous rules");
+    } else {
+        G.caprules = count + 1;
+        G.next_proxy_id += (uint32_t)p->nproxies;
+        G.next_rule_id += (uint32_t)count;
+        atomic_store(&G.dns_via_proxy, p->dns_via_proxy);
+        atomic_store(&G.log_every, p->log_every);
+        rules = old_rules;
+        views = old_views;
+        count = old_count;
+        ok = true;
+    }
+    if (G.running) {
+        pb_bpf_set_flags(atomic_load(&G.traffic_logging), atomic_load(&G.dns_via_proxy));
+        rearm_all_locked();
+        if (ok) warn_udp_over_http_locked();
+    }
+    pthread_rwlock_unlock(&G.lock);
+    if (ok) maint_kick();
+done:
+    for (size_t i = 0; i < count; ++i) pb_rule_free(&rules[i]);
+    free(rules);
+    free(views);
+    free(saved);
+    return ok;
 }
 
 uint32_t ProxyBridge_AddProxy(const char *name, ProxyType type, const char *host, uint16_t port, const char *user, const char *pass, char *err, size_t en)
@@ -982,10 +1095,11 @@ bool ProxyBridge_Start(void)
     pthread_rwlock_wrlock(&G.lock);
     int held = G.batch;                // starting always loads everything, even inside a batch
     G.batch = 0;
-    sync_locked();
+    bool synced = sync_locked();
     G.batch = held;
     G.batch_dirty = false;
     pthread_rwlock_unlock(&G.lock);
+    if (!synced) { ProxyBridge_Stop(); return false; }
     pb_core_log("ProxyBridge started (eBPF datapath, relay tcp:%u udp:%u)", pb_relay_tcp_port(), pb_relay_udp_port());
     return true;
 }

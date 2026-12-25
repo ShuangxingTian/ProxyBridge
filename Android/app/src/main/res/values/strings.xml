@@ -40,6 +40,8 @@
     <string name="rules_empty">No rules yet</string>
     <string name="rules_footer">Rules are checked from top to bottom. Hold and drag to reorder, swipe to delete.</string>
     <string name="default_action">When no rule matches</string>
+    <string name="proxy_fallback_policy">When proxy unavailable</string>
+    <string name="proxy_fallback_policy_help">Applies only when a Proxy rule cannot use its target proxy (missing proxy, no proxies, or HTTP proxy for UDP). Explicit Direct rules always go direct.</string>
     <string name="proxies_title">Proxies</string>
     <string name="proxies_empty">No proxies yet</string>
     <string name="proxies_footer">The first proxy is the default one, used by rules that do not name a proxy. Hold and drag to reorder, swipe to delete.</string>
@@ -53,6 +55,7 @@
     <string name="rule_proxy">Proxy: %1$s</string>
     <string name="rule_default_proxy">Default proxy</string>
     <string name="no_proxy">no proxy</string>
+    <string name="missing_proxy">missing proxy</string>
 
     <string name="editor_save">Save</string>
     <string name="editor_delete">Delete</string>
@@ -93,7 +96,9 @@
     <string name="rule_protocol">Protocol</string>
     <string name="rule_action">Action</string>
     <string name="rule_proxy_label">Proxy</string>
-    <string name="rule_http_udp">An HTTP proxy cannot carry UDP. UDP traffic matched by this rule goes direct.</string>
+    <string name="rule_http_udp">An HTTP proxy cannot carry UDP. UDP traffic follows the fallback policy.</string>
+    <string name="rule_http_udp_block">An HTTP proxy cannot carry UDP. Under the current fallback policy, UDP traffic matched by this rule will be blocked.</string>
+    <string name="rule_http_udp_direct">An HTTP proxy cannot carry UDP. Under the current fallback policy, UDP traffic matched by this rule will go direct.</string>
 
     <string name="apps_title">Apps</string>
     <string name="apps_help">Only the apps in the tunnel are affected by ProxyBridge. Other apps connect as usual.</string>

@@ -82,6 +82,13 @@ final class MobileI18n: ObservableObject {
         }
     }
 
+    func fallbackPolicyLabel(_ policy: ProxyFallbackPolicy) -> String {
+        switch policy {
+        case .block: return t("action.block")
+        case .direct: return t("action.direct")
+        }
+    }
+
     func protocolLabel(_ proto: RuleProtocol) -> String {
         switch proto {
         case .any: return t("proto.any")
@@ -173,6 +180,7 @@ final class MobileI18n: ObservableObject {
         "proxies.test": "Test",
         "proxies.testing": "Testing…",
         "proxy.none": "no proxy",
+        "proxy.missing": "missing proxy",
         "proxy.addTitle": "New Proxy",
         "proxy.name": "Name (optional)",
         "proxy.type": "Type",
@@ -201,6 +209,8 @@ final class MobileI18n: ObservableObject {
         "rules.title": "Rules",
         "rules.defaultSection": "Default Action",
         "rules.defaultFooter": "Used for traffic that matches no rule. Rules are checked from top to bottom.",
+        "rules.fallbackSection": "When Proxy Unavailable",
+        "rules.fallbackFooter": "Applies only when a Proxy rule cannot use its target proxy (missing proxy, no proxies, or HTTP proxy for UDP). Explicit Direct rules always go direct.",
         "rules.empty": "No rules yet",
         "rules.emptyHint": "Tap + to route domains, IPs, or ports.",
         "rules.footer": "Drag to reorder or swipe to delete.",
@@ -219,7 +229,9 @@ final class MobileI18n: ObservableObject {
         "rule.actionSection": "Action",
         "rule.proxy": "Proxy",
         "rule.defaultProxy": "Default proxy",
-        "rule.httpUdpWarning": "An HTTP proxy cannot carry UDP. UDP traffic matched by this rule goes direct.",
+        "rule.httpUdpWarning": "An HTTP proxy cannot carry UDP. UDP traffic follows the fallback policy.",
+        "rule.httpUdpWarningBlock": "An HTTP proxy cannot carry UDP. Under the current fallback policy, UDP traffic matched by this rule will be blocked.",
+        "rule.httpUdpWarningDirect": "An HTTP proxy cannot carry UDP. Under the current fallback policy, UDP traffic matched by this rule will go direct.",
 
         // Actions & Protocols
         "action.proxy": "Proxy",
@@ -294,6 +306,7 @@ final class MobileI18n: ObservableObject {
         "proxies.test": "测速",
         "proxies.testing": "测试中…",
         "proxy.none": "无代理",
+        "proxy.missing": "代理不存在",
         "proxy.addTitle": "添加代理",
         "proxy.name": "名称（可选）",
         "proxy.type": "协议",
@@ -322,6 +335,8 @@ final class MobileI18n: ObservableObject {
         "rules.title": "规则",
         "rules.defaultSection": "默认动作",
         "rules.defaultFooter": "用于未命中任何规则的流量。规则按从上到下顺序匹配。",
+        "rules.fallbackSection": "代理不可用时",
+        "rules.fallbackFooter": "仅当代理规则的目标代理不可用（节点不存在、未配置代理或 HTTP 代理遇到 UDP）时生效。显式直连规则始终直连。",
         "rules.empty": "暂无规则",
         "rules.emptyHint": "点击右上角 + 为域名、IP 或端口创建分流规则。",
         "rules.footer": "拖动排序，左滑删除。",
@@ -340,7 +355,9 @@ final class MobileI18n: ObservableObject {
         "rule.actionSection": "动作",
         "rule.proxy": "代理",
         "rule.defaultProxy": "默认代理",
-        "rule.httpUdpWarning": "HTTP 代理不支持转发 UDP，命中此规则的 UDP 流量将直连。",
+        "rule.httpUdpWarning": "HTTP 代理不支持转发 UDP，UDP 流量将按回退策略处理。",
+        "rule.httpUdpWarningBlock": "HTTP 代理不支持转发 UDP，当前回退策略下命中此规则的 UDP 流量将被拦截。",
+        "rule.httpUdpWarningDirect": "HTTP 代理不支持转发 UDP，当前回退策略下命中此规则的 UDP 流量将直连。",
 
         // Actions & Protocols
         "action.proxy": "代理",

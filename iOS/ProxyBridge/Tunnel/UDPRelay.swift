@@ -29,6 +29,7 @@ final class UDPRelay {
     private var sweeper: DispatchSourceTimer?
     private var sessions: [SessionKey: UDPUpstream] = [:]
     private var warnedProxies: Set<UUID> = []
+    private var warnedReasons: Set<String> = []
     private let log = TunnelLogger(category: "udp")
     private(set) var port: UInt16 = 0
 
@@ -122,7 +123,11 @@ final class UDPRelay {
         }
 
         let upstream: UDPUpstream
-        switch server.route(ip: datagram.host, port: datagram.port, isUDP: true) {
+        let decision = server.decision(ip: datagram.host, port: datagram.port, isUDP: true)
+        if let reason = decision.fallbackReason {
+            warnOnce(reason: reason)
+        }
+        switch decision.route {
         case .block:
             return
         case .proxy(let proxy) where proxy.kind == .socks5:
@@ -133,7 +138,7 @@ final class UDPRelay {
             }
         case .proxy(let proxy):
             warnOnce(about: proxy)
-            upstream = directSession(for: datagram, from: source)
+            return
         case .direct:
             upstream = directSession(for: datagram, from: source)
         }
@@ -149,10 +154,15 @@ final class UDPRelay {
         }
     }
 
-    /// An HTTP proxy cannot carry UDP, so that traffic goes direct. Say so once per proxy.
+    /// Logs fallback policy decisions once per distinct reason so users can spot unavailable proxies or HTTP+UDP rules.
     private func warnOnce(about proxy: ProxyConfig) {
         guard warnedProxies.insert(proxy.id).inserted else { return }
-        log.warning("UDP cannot go through an HTTP proxy, sending it direct")
+        log.warning("UDP cannot go through HTTP proxy '\(proxy.displayName)'")
+    }
+
+    private func warnOnce(reason: String) {
+        guard warnedReasons.insert(reason).inserted else { return }
+        log.warning(reason)
     }
 
     private func session(for source: NWConnection, target: String, make: (SessionKey) -> UDPUpstream) -> UDPUpstream {

@@ -39,6 +39,7 @@ public final class ConfigJson {
             return root.put("proxies", proxies)
                     .put("rules", rules)
                     .put("defaultAction", config.defaultAction.name())
+                    .put("proxyFallbackPolicy", config.proxyFallbackPolicy.name())
                     .put("appMode", config.appMode.name())
                     .put("packages", new JSONArray(config.packages))
                     .toString();
@@ -78,6 +79,8 @@ public final class ConfigJson {
                 config.rules.add(rule);
             }
             config.defaultAction = parse(RuleAction.class, root.optString("defaultAction"), RuleAction.DIRECT);
+            config.proxyFallbackPolicy = parse(ProxyFallbackPolicy.class,
+                    root.optString("proxyFallbackPolicy"), ProxyFallbackPolicy.BLOCK);
             config.appMode = parse(AppMode.class, root.optString("appMode"), AppMode.ALL);
             JSONArray packages = root.optJSONArray("packages");
             for (int i = 0; packages != null && i < packages.length(); i++) {

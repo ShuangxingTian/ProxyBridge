@@ -42,4 +42,32 @@ struct AppConfig: Codable, Equatable {
     var proxies: [ProxyConfig] = []
     var rules: [ProxyRule] = []
     var defaultAction: RuleAction = .direct
+    /// Policy when a PROXY rule's target proxy is unavailable (missing id, no proxies, or HTTP proxy for UDP).
+    /// Defaults to `.block` (fail-closed) to avoid silent direct leaks.
+    var proxyFallbackPolicy: ProxyFallbackPolicy = .block
+
+    init(
+        proxies: [ProxyConfig] = [],
+        rules: [ProxyRule] = [],
+        defaultAction: RuleAction = .direct,
+        proxyFallbackPolicy: ProxyFallbackPolicy = .block
+    ) {
+        self.proxies = proxies
+        self.rules = rules
+        self.defaultAction = defaultAction
+        self.proxyFallbackPolicy = proxyFallbackPolicy
+    }
+
+    mutating func removeProxies(at offsets: IndexSet) {
+        // nil means "default". Keep named references intact for fallback policy.
+        for index in offsets.reversed() { proxies.remove(at: index) }
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        proxies = try values.decodeIfPresent([ProxyConfig].self, forKey: .proxies) ?? []
+        rules = try values.decodeIfPresent([ProxyRule].self, forKey: .rules) ?? []
+        defaultAction = try values.decodeIfPresent(RuleAction.self, forKey: .defaultAction) ?? .direct
+        proxyFallbackPolicy = try values.decodeIfPresent(ProxyFallbackPolicy.self, forKey: .proxyFallbackPolicy) ?? .block
+    }
 }

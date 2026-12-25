@@ -21,4 +21,26 @@
         android:layout_height="wrap_content"
         app:selectionRequired="true"
         app:singleSelection="true" />
+
+    <TextView
+        style="@style/TextAppearance.Material3.LabelLarge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingTop="12dp"
+        android:paddingBottom="8dp"
+        android:text="@string/proxy_fallback_policy" />
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/fallback_policy"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:selectionRequired="true"
+        app:singleSelection="true" />
+
+    <TextView
+        style="@style/TextAppearance.Material3.BodySmall"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingTop="6dp"
+        android:text="@string/proxy_fallback_policy_help" />
 </LinearLayout>

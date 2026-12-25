@@ -86,7 +86,59 @@ var viaSecond = rule("", action: .proxy)
 viaSecond.proxyId = second.id
 check("rule uses the proxy it names", proxyId(engine([viaSecond], proxies: [first, second]).route(for: flow("5.5.5.5"))) == second.id)
 check("first proxy is the default", proxyId(engine([rule("", action: .proxy)], proxies: [first, second]).route(for: flow("5.5.5.5"))) == first.id)
-check("proxy action without proxies is direct", isDirect(engine([rule("", action: .proxy)]).route(for: flow("5.5.5.5"))))
+check("proxy action without proxies blocks by default", isBlock(engine([rule("", action: .proxy)]).route(for: flow("5.5.5.5"))))
+
+// Explicit fallback policy checks (default block, opt-in direct, explicit direct preserved)
+var missingNamed = rule("", action: .proxy)
+missingNamed.proxyId = UUID()
+check("missing named proxy blocks under default policy",
+      isBlock(RuleEngine(config: AppConfig(proxies: [first], rules: [missingNamed], defaultAction: .direct, proxyFallbackPolicy: .block)).route(for: flow("5.5.5.5"))))
+check("missing named proxy goes direct when opted in",
+      isDirect(RuleEngine(config: AppConfig(proxies: [first], rules: [missingNamed], defaultAction: .direct, proxyFallbackPolicy: .direct)).route(for: flow("5.5.5.5"))))
+var httpProxy = ProxyConfig()
+httpProxy.kind = .http
+httpProxy.host = "127.0.0.1"
+var viaHttp = rule("", action: .proxy)
+viaHttp.proxyId = httpProxy.id
+let directRule = rule("1.1.1.1", action: .direct)
+let httpBlockEngine = RuleEngine(config: AppConfig(proxies: [httpProxy], rules: [directRule, viaHttp], defaultAction: .direct, proxyFallbackPolicy: .block))
+check("HTTP proxy UDP blocks under default policy", isBlock(httpBlockEngine.route(for: flow("8.8.8.8", port: 53, udp: true))))
+check("HTTP proxy TCP still proxies", proxyId(httpBlockEngine.route(for: flow("8.8.8.8", port: 443, udp: false))) == httpProxy.id)
+check("explicit direct rule stays direct regardless of fallback policy", isDirect(httpBlockEngine.route(for: flow("1.1.1.1", port: 53, udp: true))))
+let httpDirectEngine = RuleEngine(config: AppConfig(proxies: [httpProxy], rules: [viaHttp], defaultAction: .direct, proxyFallbackPolicy: .direct))
+check("HTTP proxy UDP goes direct when opted in", isDirect(httpDirectEngine.route(for: flow("8.8.8.8", port: 53, udp: true))))
+check("fallback reason is reported", httpBlockEngine.evaluate(for: flow("8.8.8.8", port: 53, udp: true)).fallbackReason != nil)
+
+// Backward-compatible AppConfig decode defaults proxyFallbackPolicy to .block
+let legacyAppCfg = try! JSONDecoder().decode(AppConfig.self, from: Data(#"{"proxies":[],"rules":[],"defaultAction":"direct"}"#.utf8))
+check("legacy AppConfig defaults proxyFallbackPolicy to block", legacyAppCfg.proxyFallbackPolicy == .block)
+
+var removed = AppConfig(proxies: [first, second], rules: [viaSecond])
+removed.removeProxies(at: IndexSet(integer: 1))
+let reloaded = try JSONDecoder().decode(AppConfig.self, from: JSONEncoder().encode(removed))
+check("deleted named proxy remains named after restart", reloaded.rules.first?.proxyId == second.id)
+check("deletion cannot reroute through first", isBlock(RuleEngine(config: reloaded).route(for: flow("5.5.5.5"))))
+
+let sharedPath = ProcessInfo.processInfo.environment["PB_SHARED_CASES"] ?? "tests/shared_rule_cases.json"
+let suite = try JSONDecoder().decode(SharedSuite.self, from: Data(contentsOf: URL(fileURLWithPath: sharedPath)))
+precondition(!suite.matchCases.isEmpty && !suite.priorityCases.isEmpty)
+for tc in suite.matchCases {
+    let r = rule(tc.pattern, ports: tc.ports, proto: tc.proto == "UDP" ? .udp : .tcp)
+    let route = engine([r]).route(for: flow(tc.ip, port: tc.port, udp: tc.proto == "UDP", domains: tc.domains))
+    check("shared/\(tc.id)", isBlock(route) == tc.expect)
+}
+for pc in suite.priorityCases {
+    let input = pc.sample
+    let rules = pc.rules.map { item -> ProxyRule in
+        var r = rule(item.hosts, ports: item.ports, proto: item.proto == "TCP" ? .tcp : (item.proto == "UDP" ? .udp : .any),
+                     action: item.action == "DIRECT" ? .direct : .block)
+        r.enabled = item.enabled
+        return r
+    }
+    let sample = flow(input.ip, port: input.port, udp: input.proto == "UDP", domains: input.domains)
+    let result = engine(rules, action: .block).route(for: sample)
+    check("shared/\(pc.id)", pc.expectAction == "DIRECT" ? isDirect(result) : isBlock(result))
+}
 
 // MARK: config
 

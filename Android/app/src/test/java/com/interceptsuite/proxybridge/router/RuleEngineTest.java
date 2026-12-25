@@ -5,6 +5,8 @@ import static org.junit.Assert.assertSame;
 
 import com.interceptsuite.proxybridge.model.AppConfig;
 import com.interceptsuite.proxybridge.model.ProxyConfig;
+import com.interceptsuite.proxybridge.model.ProxyFallbackPolicy;
+import com.interceptsuite.proxybridge.model.ProxyKind;
 import com.interceptsuite.proxybridge.model.ProxyRule;
 import com.interceptsuite.proxybridge.model.RuleAction;
 import com.interceptsuite.proxybridge.model.RuleProtocol;
@@ -92,21 +94,55 @@ public class RuleEngineTest {
     }
 
     @Test
-    public void unknownProxyFallsBackToFirst() {
+    public void unknownProxyFollowsFallbackPolicy() {
         rule("*", "", RuleProtocol.ANY, RuleAction.PROXY, "gone");
-        assertEquals(first.id, route("8.8.8.8", 80, false).proxy.id);
+        // Default policy is BLOCK (fail-closed): must NOT silently substitute first proxy or go direct.
+        assertSame(Route.BLOCK, route("8.8.8.8", 80, false));
+        config.proxyFallbackPolicy = ProxyFallbackPolicy.DIRECT;
+        assertSame(Route.DIRECT, route("8.8.8.8", 80, false));
     }
 
     @Test
-    public void proxyActionWithoutProxiesIsDirect() {
+    public void proxyActionWithoutProxiesFollowsFallbackPolicy() {
         config.proxies.clear();
         rule("*", "", RuleProtocol.ANY, RuleAction.PROXY, null);
+        assertEquals(Route.Type.BLOCK, route("8.8.8.8", 80, false).type);
+        config.proxyFallbackPolicy = ProxyFallbackPolicy.DIRECT;
         assertEquals(Route.Type.DIRECT, route("8.8.8.8", 80, false).type);
+    }
+
+    @Test
+    public void httpProxyWithUdpFollowsFallbackPolicyAndDirectRuleStaysDirect() {
+        ProxyConfig http = new ProxyConfig("http1");
+        http.kind = ProxyKind.HTTP;
+        config.proxies.clear();
+        config.proxies.add(http);
+        rule("1.1.1.1", "", RuleProtocol.ANY, RuleAction.DIRECT, null);
+        rule("*", "", RuleProtocol.ANY, RuleAction.PROXY, "http1");
+
+        // Explicit DIRECT rule always goes direct regardless of fallback policy.
+        assertSame(Route.DIRECT, route("1.1.1.1", 53, true));
+        // HTTP proxy cannot carry UDP: blocked under default fail-closed policy.
+        assertSame(Route.BLOCK, route("8.8.8.8", 53, true));
+        assertEquals("http1", route("8.8.8.8", 443, false).proxy.id);
+
+        config.proxyFallbackPolicy = ProxyFallbackPolicy.DIRECT;
+        assertSame(Route.DIRECT, route("8.8.8.8", 53, true));
     }
 
     @Test
     public void emptyDomainListNeverMatchesDomainRule() {
         rule("example.com", "", RuleProtocol.ANY, RuleAction.BLOCK, null);
         assertSame(Route.DIRECT, new RuleEngine(config).route(IpAddress.parse("1.1.1.1"), 80, false, Collections.emptyList()));
+    }
+
+    @Test
+    public void removalDoesNotSilentlySelectAnotherProxy() {
+        rule("*", "", RuleProtocol.ANY, RuleAction.PROXY, second.id);
+        config.removeProxy(second.id);
+        assertSame(Route.BLOCK, route("8.8.8.8", 443, false));
+        assertSame(Route.BLOCK, route("8.8.8.8", 53, true));
+        config.proxyFallbackPolicy = ProxyFallbackPolicy.DIRECT;
+        assertSame(Route.DIRECT, route("8.8.8.8", 443, false));
     }
 }
