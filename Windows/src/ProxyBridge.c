@@ -1290,14 +1290,39 @@ PROXYBRIDGE_API BOOL ProxyBridge_Start(void)
             case 1275: // ERROR_DRIVER_BLOCKED
                 log_message("Failed to open WinDivert (%lu): WinDivert64.sys is blocked by Windows security policy or antivirus (BYOVD protection). Whitelist WinDivert64.sys in your security software.", wd_err);
                 break;
+            case 1450: // ERROR_NO_SYSTEM_RESOURCES
+                log_message("Failed to open WinDivert (%lu): Kernel driver WinDivert64.sys could not start (ERROR_NO_SYSTEM_RESOURCES). Common causes: antivirus/EDR/Defender blocking WinDivert64.sys, a stale WinDivert driver entry (run 'sc delete WinDivert' and reboot), or Windows Memory Integrity / Vulnerable Driver Blocklist.", wd_err);
+                break;
             default:
                 log_message("Failed to open WinDivert (%lu): Ensure ProxyBridge is installed correctly and running as Administrator.", wd_err);
                 break;
         }
         running = FALSE;
-        WaitForSingleObject(proxy_thread, INFINITE);
-        CloseHandle(proxy_thread);
-        proxy_thread = NULL;
+        if (proxy_thread != NULL)
+        {
+            WaitForSingleObject(proxy_thread, 8000);
+            CloseHandle(proxy_thread);
+            proxy_thread = NULL;
+        }
+        if (cleanup_thread != NULL)
+        {
+            WaitForSingleObject(cleanup_thread, 8000);
+            CloseHandle(cleanup_thread);
+            cleanup_thread = NULL;
+        }
+        if (udp_relay_thread != NULL)
+        {
+            WaitForSingleObject(udp_relay_thread, 8000);
+            CloseHandle(udp_relay_thread);
+            udp_relay_thread = NULL;
+        }
+        if (g_fw_thread != NULL)
+        {
+            WaitForSingleObject(g_fw_thread, 20000);
+            CloseHandle(g_fw_thread);
+            g_fw_thread = NULL;
+        }
+        relay_pool_stop();
         return FALSE;
     }
 
