@@ -24,14 +24,27 @@ function createNativeBridge(kind) {
     }
   };
 
-  function invoke(method, params = {}) {
+  async function invoke(method, params = {}) {
+    const result = await send(method, params);
+    if (result?.ok === false || (result == null && /^(save_|update_setting|set_engine_enabled|.*_profile$)/.test(method))) {
+      throw new Error(result?.error || result?.message || (method + ' failed'));
+    }
+    return result;
+  }
+
+  function send(method, params) {
     if (kind === 'tauri') {
       return window.__TAURI_INTERNALS__.invoke(`pb_${method}`, params);
     }
     return new Promise((resolve, reject) => {
       const id = reqId++;
       pending.set(id, { resolve, reject });
-      window.webkit.messageHandlers.proxybridge.postMessage({ id, method, params });
+      try {
+        window.webkit.messageHandlers.proxybridge.postMessage({ id, method, params });
+      } catch (error) {
+        pending.delete(id);
+        reject(error);
+      }
     });
   }
 
@@ -42,6 +55,7 @@ function createNativeBridge(kind) {
       return () => listeners.delete(fn);
     },
     getInitialState: () => invoke('get_initial_state'),
+    refreshEngineStatus: (reconnect = false) => invoke('refresh_engine_status', { reconnect }),
     setEngineEnabled: (enabled) => invoke('set_engine_enabled', { enabled }),
     updateSetting: (key, value) => invoke('update_setting', { key, value }),
     switchProfile: (name) => invoke('switch_profile', { name }),

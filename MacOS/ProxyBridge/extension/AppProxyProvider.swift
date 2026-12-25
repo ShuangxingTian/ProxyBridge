@@ -203,6 +203,16 @@ struct ProxyRule: Codable {
             return true
         }
 
+        if let slash = pattern.firstIndex(of: "/") {
+            guard let net = ipToBytes(String(pattern[..<slash])),
+                  let target = ipToBytes(ipString), target.count == net.count,
+                  let bits = Int(pattern[pattern.index(after: slash)...]),
+                  (0...net.count * 8).contains(bits) else { return false }
+            let whole = bits / 8, rem = bits % 8
+            guard net[..<whole] == target[..<whole] else { return false }
+            return rem == 0 || (net[whole] >> (8 - rem)) == (target[whole] >> (8 - rem))
+        }
+
         // range, works for v4 and v6, e.g. 10.0.0.1-10.0.0.254 or fe80::1-fe80::ff
         if pattern.contains("-") {
             let parts = pattern.components(separatedBy: "-")
@@ -502,10 +512,65 @@ class AppProxyProvider: NETransparentProxyProvider {
         set { trafficLoggingLock.lock(); _trafficLoggingEnabled = newValue; trafficLoggingLock.unlock() }
     }
     
-    private typealias CompiledRule = (rule: ProxyRule, matcher: ProxyRule.Matcher)
+    typealias CompiledRule = (rule: ProxyRule, matcher: ProxyRule.Matcher)
     private var rules: [CompiledRule] = []
+    // Lock ordering invariant: whenever both locks are held, ALWAYS acquire
+    // `rulesLock` before `proxyLock` and release `proxyLock` before `rulesLock`.
     private let rulesLock = NSLock()
     private var nextRuleId: UInt32 = 1
+
+    struct RoutingReplacementError: Error, Equatable {
+        let message: String
+    }
+
+    static func buildRoutingReplacement(
+        rawRules: [[String: Any]],
+        rawConfigs: [[String: Any]]?,
+        replaceBoth: Bool
+    ) -> Result<(rules: [CompiledRule], configs: [String: StoredProxyConfig]?), RoutingReplacementError> {
+        var built: [CompiledRule] = []
+        built.reserveCapacity(rawRules.count)
+        for (idx, dict) in rawRules.enumerated() {
+            guard let ruleData = try? JSONSerialization.data(withJSONObject: dict),
+                  let rule = try? JSONDecoder().decode(ProxyRule.self, from: ruleData) else {
+                return .failure(RoutingReplacementError(message: "Invalid rule at index \(idx)"))
+            }
+            built.append((rule, ProxyRule.Matcher(rule)))
+        }
+        guard built.count == rawRules.count else {
+            return .failure(RoutingReplacementError(message: "Incomplete rule list"))
+        }
+
+        if !replaceBoth {
+            return .success((rules: built, configs: nil))
+        }
+
+        guard let configs = rawConfigs else {
+            return .failure(RoutingReplacementError(message: "Missing proxy configs for replaceRouting"))
+        }
+        var replacement: [String: StoredProxyConfig] = [:]
+        for (idx, entry) in configs.enumerated() {
+            guard let id = entry["id"] as? String, !id.isEmpty else {
+                return .failure(RoutingReplacementError(message: "Proxy config at index \(idx) has an empty or missing id"))
+            }
+            guard replacement[id] == nil else {
+                return .failure(RoutingReplacementError(message: "Duplicate proxy config id '\(id)'"))
+            }
+            guard let proxy = StoredProxyConfig(entry) else {
+                return .failure(RoutingReplacementError(message: "Invalid proxy or chain config '\(id)'"))
+            }
+            replacement[id] = proxy
+        }
+        for (idx, item) in built.enumerated() {
+            let action = item.rule.action
+            if action != "DIRECT" && action != "BLOCK" && replacement[action] == nil {
+                return .failure(RoutingReplacementError(
+                    message: "Rule at index \(idx) references missing proxy config id '\(action)'"
+                ))
+            }
+        }
+        return .success((rules: built, configs: replacement))
+    }
     
     struct StoredProxyConfig {
         let type: String
@@ -843,7 +908,7 @@ class AppProxyProvider: NETransparentProxyProvider {
                 completionHandler?(try? JSONSerialization.data(withJSONObject: response))
             }
         
-        case "setRules":
+        case "setRules", "replaceRouting":
             // replace the whole rule list in one step. the old way was clearRules
             // followed by one addRule per rule, and any connection that arrived
             // in between was matched against a half-built list (so it went direct)
@@ -851,20 +916,38 @@ class AppProxyProvider: NETransparentProxyProvider {
                 completionHandler?(try? JSONSerialization.data(withJSONObject: ["status": "error", "message": "Invalid rules payload"]))
                 return
             }
-            var built: [CompiledRule] = []
-            built.reserveCapacity(raw.count)
-            for dict in raw {
-                guard let ruleData = try? JSONSerialization.data(withJSONObject: dict),
-                      let rule = try? JSONDecoder().decode(ProxyRule.self, from: ruleData) else { continue }
-                built.append((rule, ProxyRule.Matcher(rule)))
+            let replaceBoth = message["action"] as? String == "replaceRouting"
+            let rawConfigs = message["configs"] as? [[String: Any]]
+            let builtResult = Self.buildRoutingReplacement(
+                rawRules: raw,
+                rawConfigs: rawConfigs,
+                replaceBoth: replaceBoth
+            )
+            let built: [CompiledRule]
+            let replacement: [String: StoredProxyConfig]?
+            switch builtResult {
+            case .success(let value):
+                built = value.rules
+                replacement = value.configs
+            case .failure(let err):
+                let errResponse: [String: Any] = ["status": "error", "message": err.message]
+                completionHandler?(try? JSONSerialization.data(withJSONObject: errResponse))
+                return
             }
+            // Lock order invariant: acquire rulesLock before proxyLock, release proxyLock before rulesLock.
             rulesLock.lock()
+            if replaceBoth, let replacement {
+                proxyLock.lock()
+                storedProxyConfigs = replacement
+                warnedKeys.removeAll()
+            }
             rules = built.map { item in
                 var rule = item.rule
                 rule.ruleId = nextRuleId
                 nextRuleId += 1
                 return (rule, item.matcher)
             }
+            if replaceBoth { proxyLock.unlock() }
             rulesLock.unlock()
             let response: [String: Any] = ["status": "ok", "count": built.count, "skipped": raw.count - built.count]
             completionHandler?(try? JSONSerialization.data(withJSONObject: response))
@@ -1886,6 +1969,14 @@ class AppProxyProvider: NETransparentProxyProvider {
         rulesLock.lock()
         let currentRules = rules
         rulesLock.unlock()
+        return Self.selectRule(currentRules, bundleId: bundleId, processName: processName,
+                               executablePath: executablePath, destination: destination, port: port,
+                               connectionProtocol: connectionProtocol, checkIpPort: checkIpPort, domains: domains)
+    }
+
+    static func selectRule(_ currentRules: [CompiledRule], bundleId: String, processName: String?,
+                           executablePath: String? = nil, destination: String, port: UInt16,
+                           connectionProtocol: RuleProtocol, checkIpPort: Bool, domains: [String]) -> ProxyRule? {
         if currentRules.isEmpty { return nil }
 
         let flowProcess = ProxyRule.FlowProcess(bundleId: bundleId, processName: processName, executablePath: executablePath)

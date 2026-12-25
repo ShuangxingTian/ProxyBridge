@@ -258,7 +258,7 @@ jobs:
       run: |
         # build.sh compiles C in a temp dir and Cargo writes into desktop-tauri/target & Cargo.lock
         status="$(git status --porcelain --ignored)"
-        dirty="$(grep -E '^(\?\?|!!)' <<<"$status" | grep -vE '(Linux/output|desktop-tauri/target|desktop-tauri/Cargo\.lock)' || true)"
+        dirty="$(grep -E '^(\?\?|!!)' <<<"$status" | grep -vE '(Linux/output|desktop-tauri/target|desktop-tauri/Cargo\.lock|desktop-tauri/gen)' || true)"
         if [ -n "$dirty" ]; then
           echo "✗ build left unexpected files:"
           echo "$dirty"

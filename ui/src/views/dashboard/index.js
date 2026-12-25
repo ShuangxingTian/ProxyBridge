@@ -81,6 +81,8 @@ export function mountDashboard(root, actions) {
     if (actionBtn) {
       const act = actionBtn.dataset.dashAction;
       if (act === 'toggle-engine') return actions.toggleEngine();
+      if (act === 'retry-engine') return actions.refreshEngineStatus(true);
+      if (act === 'refresh-engine') return actions.refreshEngineStatus(false);
       if (act === 'add-proxy') return actions.openProxyEditor(null);
       if (act === 'add-rule') return actions.openRuleEditor(null);
       if (act === 'open-templates') return actions.openTemplatesModal();

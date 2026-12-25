@@ -214,6 +214,80 @@ pub struct ProxyTestResult {
     pub steps: Vec<ProxyTestStep>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EngineStatus {
+    Disconnected,
+    Starting,
+    Running,
+    Stopped,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineStateInfo {
+    pub status: EngineStatus,
+    pub connected: bool,
+    pub engine_enabled: bool,
+    pub error: Option<String>,
+}
+
+impl EngineStateInfo {
+    pub fn disconnected(error: impl Into<String>) -> Self {
+        Self {
+            status: EngineStatus::Disconnected,
+            connected: false,
+            engine_enabled: false,
+            error: Some(error.into()),
+        }
+    }
+
+    pub fn starting() -> Self {
+        Self {
+            status: EngineStatus::Starting,
+            connected: true,
+            engine_enabled: false,
+            error: None,
+        }
+    }
+
+    pub fn running() -> Self {
+        Self {
+            status: EngineStatus::Running,
+            connected: true,
+            engine_enabled: true,
+            error: None,
+        }
+    }
+
+    pub fn stopped(connected: bool, error: Option<String>) -> Self {
+        Self {
+            status: EngineStatus::Stopped,
+            connected,
+            engine_enabled: false,
+            error,
+        }
+    }
+
+    pub fn failed(connected: bool, error: impl Into<String>) -> Self {
+        Self {
+            status: EngineStatus::Failed,
+            connected,
+            engine_enabled: false,
+            error: Some(error.into()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageNotice {
+    pub level: String, // "WARN" | "ERROR"
+    pub message: String,
+    pub backup_path: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {

@@ -468,7 +468,7 @@ static void update_logging(void)
 
 // Loads the profile that was active when the service last ran, so the machine is routed from the moment it boots, before any
 // window is opened.
-static void apply_active_profile(void)
+static bool apply_active_profile(void)
 {
     char *active = NULL;
     char path[4096];
@@ -476,7 +476,7 @@ static void apply_active_profile(void)
     if (pbp_settings_load(path, &active, NULL, NULL) != 0 || !active || !*active) {
         free(active);
         dlog("no active profile yet: waiting for a window to set one up");
-        return;
+        return false;
     }
     char *file = profile_file(active);
     struct pbp_profile prof;
@@ -485,52 +485,18 @@ static void apply_active_profile(void)
         dlog("profile '%s' cannot be loaded: %s", active, file ? err : "unusable name");
         free(file);
         free(active);
-        return;
+        return false;
     }
     free(file);
 
-    ProxyBridge_BeginBatch();
-    ProxyBridge_ClearRules();
-    ProxyBridge_ClearProxies();
-    ProxyBridge_SetDnsViaProxy(prof.dns_via_proxy);
-    ProxyBridge_SetLogEveryConnection(prof.log_every);
-    uint32_t ids[PBP_MAX_PROXIES + 1] = { 0 };
-    bool ok = true;
-    for (int chains = 0; chains < 2 && ok; chains++)      // a chain names its proxies by id: they are added first
-    for (size_t i = 0; i < prof.nproxies && ok; i++) {
-        const struct pbp_proxy *p = &prof.proxies[i];
-        if ((p->type == PROXY_TYPE_CHAIN) != chains) continue;
-        char hops[80];
-        if (chains) pbp_chain_ids(&prof, p, ids, hops, sizeof hops);
-        ids[i] = ProxyBridge_AddProxy(p->name, (ProxyType)p->type, chains ? hops : p->host, p->port, p->user, p->pass, err, sizeof err);
-        if (!ids[i]) { dlog("profile '%s': proxy '%s': %s", active, p->name, err); ok = false; break; }
-        if (!p->send_domain) ProxyBridge_SetProxySendDomain(ids[i], false);
-    }
-    if (ok && prof.default_proxy_id)
-        for (size_t i = 0; i < prof.nproxies; i++)
-            if (prof.proxies[i].id == prof.default_proxy_id) ProxyBridge_SetDefaultProxy(ids[i]);
-    size_t enabled = 0;
-    for (size_t i = 0; i < prof.nrules && ok; i++) {
-        const struct pbp_rule *r = &prof.rules[i];
-        if (!r->enabled) continue;
-        uint32_t proxy_id = 0;
-        if (r->action == RULE_ACTION_PROXY && r->proxy_id)
-            for (size_t k = 0; k < prof.nproxies; k++)
-                if (prof.proxies[k].id == r->proxy_id) proxy_id = ids[k];
-        uint32_t rid = ProxyBridge_AddRule(r->process, r->hosts, r->ports, (RuleProtocol)r->protocol, (RuleAction)r->action, proxy_id, err, sizeof err);
-        if (!rid) { dlog("profile '%s': rule %zu: %s", active, i + 1, err); ok = false; break; }
-        if (r->localhost && r->action == RULE_ACTION_PROXY) ProxyBridge_SetRuleLocalhost(rid, true);
-        enabled++;
-    }
-    ProxyBridge_EndBatch();
-    if (!ok) {
-        ProxyBridge_ClearRules();
-        ProxyBridge_ClearProxies();
-    } else {
-        dlog("profile '%s' loaded: %zu proxies, %zu rules", active, prof.nproxies, enabled);
-    }
+    bool applied = ProxyBridge_ReplaceProfile(&prof, err, sizeof err);
+    if (!applied)
+        dlog("profile '%s' rejected: %s", active, err);
+    else
+        dlog("profile '%s' loaded: %zu proxies, %zu rules", active, prof.nproxies, prof.nrules);
     pbp_free(&prof);
     free(active);
+    return applied;
 }
 
 // ---- requests --------------------------------------------------------------------------------------------------------------
@@ -593,6 +559,21 @@ static void handle(struct client *c, pb_msg *m)
         const char *x[] = { PROXYBRIDGE_VERSION, engine_running ? "1" : "0", engine_enabled ? "1" : "0" };
         pthread_mutex_unlock(&state_mu);
         reply(c, id, "ok", 3, x);
+    } else if (!strcmp(cmd, "profile.replace")) {
+        NEED(1);
+        struct pbp_profile p;
+        if (pbp_parse(ARG(0), m->len[3], &p, err, sizeof err) != 0) {
+            reply_err(c, id, err);
+            return;
+        }
+        if (ProxyBridge_ReplaceProfile(&p, err, sizeof err)) {
+            pthread_mutex_lock(&state_mu);
+            logging_requested = p.logging;
+            pthread_mutex_unlock(&state_mu);
+            update_logging();
+            reply_ok(c, id);
+        } else reply_err(c, id, err);
+        pbp_free(&p);
     } else if (!strcmp(cmd, "log.history")) {
         NEED(0);
         pthread_mutex_lock(&history_mu);
@@ -1008,8 +989,7 @@ int pb_daemon_run(const char *socket_path, int verbose_level)
     if (read_settings(&active, &updates, &at_boot) != 0) at_boot = false;
     free(active);
     if (at_boot) {
-        apply_active_profile();
-        if (!engine_start()) dlog("the engine could not start; see the lines above (needs a kernel >= 5.11 with BTF and cgroup v2)");
+        if (apply_active_profile() && !engine_start()) dlog("the engine could not start; see the lines above (needs a kernel >= 5.11 with BTF and cgroup v2)");
     } else {
         dlog("Start at Boot is off: waiting for a window");
     }

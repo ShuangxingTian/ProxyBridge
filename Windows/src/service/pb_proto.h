@@ -43,8 +43,9 @@ enum {
     PBOP_STOP,                // () -> bool
     PBOP_SET_ENABLED,         // bool -> 0   (main switch: 0 pauses all rules for new connections)
     PBOP_SET_LOG_ALL,         // bool -> 0   (1 = log every new connection, no de-duplication)
-    PBOP_GET_FLOWS            // u32 max -> u32 count, then per flow: u32 idLo, idHi, pid, flags (1 = UDP, 2 = IPv6), port,
+    PBOP_GET_FLOWS,           // u32 max -> u32 count, then per flow: u32 idLo, idHi, pid, flags (1 = UDP, 2 = IPv6), port,
                               //            proxyId, ruleId, ageMs (0xFFFFFFFF = unknown), sentLo, sentHi, recvLo, recvHi, str name, str host
+    PBOP_RULE_TRANSACTION = 20 // 1 stage, 2 publish, 3 discard
 };
 #define PB_FLOW_ROW_MAX (12u * 4u + (4u + 39u) + (4u + 63u))   // largest encoded flow row, in bytes
 

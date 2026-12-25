@@ -30,6 +30,10 @@ final class ConfigModel: ObservableObject {
         update { $0.defaultAction = action }
     }
 
+    func setProxyFallbackPolicy(_ policy: ProxyFallbackPolicy) {
+        update { $0.proxyFallbackPolicy = policy }
+    }
+
     // MARK: proxies
 
     func save(_ proxy: ProxyConfig) {
@@ -37,14 +41,7 @@ final class ConfigModel: ObservableObject {
     }
 
     func deleteProxies(at offsets: IndexSet) {
-        update { config in
-            let removed = Set(offsets.map { config.proxies[$0].id })
-            config.proxies.remove(atOffsets: offsets)
-            // a rule that pointed at a deleted proxy falls back to the default one
-            for index in config.rules.indices where removed.contains(config.rules[index].proxyId ?? UUID()) {
-                config.rules[index].proxyId = nil
-            }
-        }
+        update { $0.removeProxies(at: offsets) }
     }
 
     func moveProxies(from source: IndexSet, to destination: Int) {
@@ -52,7 +49,7 @@ final class ConfigModel: ObservableObject {
     }
 
     func proxyName(for id: UUID?) -> String {
-        let proxy = config.proxies.first { $0.id == id } ?? config.proxies.first
+        let proxy = id == nil ? config.proxies.first : config.proxies.first { $0.id == id }
         return proxy?.displayName ?? "no proxy"
     }
 

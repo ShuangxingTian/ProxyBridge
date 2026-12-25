@@ -25,6 +25,22 @@ struct RulesView: View {
                 }
 
                 Section {
+                    Picker(i18n.t("rules.fallbackSection"), selection: Binding(
+                        get: { model.config.proxyFallbackPolicy },
+                        set: { model.setProxyFallbackPolicy($0) }
+                    )) {
+                        ForEach(ProxyFallbackPolicy.allCases, id: \.self) { Text(i18n.fallbackPolicyLabel($0)) }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(PBTheme.card)
+                } header: {
+                    Text(i18n.t("rules.fallbackSection"))
+                } footer: {
+                    Text(i18n.t("rules.fallbackFooter"))
+                        .foregroundStyle(PBTheme.textSecondary)
+                }
+
+                Section {
                     if model.config.rules.isEmpty {
                         VStack(spacing: 6) {
                             Image(systemName: "list.bullet.rectangle")
@@ -79,8 +95,13 @@ struct RulesView: View {
     }
 
     private func resolvedProxyName(for id: UUID?) -> String {
-        let proxy = model.config.proxies.first { $0.id == id } ?? model.config.proxies.first
-        return proxy?.displayName ?? i18n.defaultProxyFallback()
+        if let id {
+            if let exact = model.config.proxies.first(where: { $0.id == id }) {
+                return exact.displayName
+            }
+            return i18n.t("proxy.missing")
+        }
+        return model.config.proxies.first?.displayName ?? i18n.defaultProxyFallback()
     }
 }
 

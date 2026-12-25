@@ -829,6 +829,39 @@ RuleAction check_process_rule(UINT32 src_ip, UINT16 src_port, UINT32 dest_ip, UI
     return action;
 }
 
+// The service dispatches a single client's requests serially. Only that writer
+// sees the staged list. Packet workers keep matching the old list until commit.
+static PROCESS_RULE *staged_rules;
+static BOOL staging_rules;
+
+PROXYBRIDGE_API BOOL ProxyBridge_RuleTransaction(UINT32 op)
+{
+    PROCESS_RULE *retired = NULL;
+    AcquireSRWLockExclusive(&g_rules_lock);
+    if (op == 1 && !staging_rules) {
+        staging_rules = TRUE;
+    } else if ((op == 2 || op == 3) && staging_rules) {
+        retired = op == 2 ? rules_list : staged_rules;
+        if (op == 2) rules_list = staged_rules;
+        staged_rules = NULL;
+        staging_rules = FALSE;
+    } else {
+        ReleaseSRWLockExclusive(&g_rules_lock);
+        return FALSE;
+    }
+    ReleaseSRWLockExclusive(&g_rules_lock);
+    if (op == 2) update_has_active_rules();
+    while (retired) {
+        PROCESS_RULE *next = retired->next;
+        free(retired->target_hosts);
+        free(retired->target_ports);
+        free(retired->target_domains);
+        free(retired);
+        retired = next;
+    }
+    return TRUE;
+}
+
 PROXYBRIDGE_API UINT32 ProxyBridge_AddRule(const char* process_name, const char* target_hosts, const char* target_ports, const char* target_domains, RuleProtocol protocol, RuleAction action, UINT32 proxy_config_id, BOOL localhost_via_proxy)
 {
     // a list that does not fit is refused: cutting it would silently drop or mangle programs
@@ -931,13 +964,14 @@ PROXYBRIDGE_API UINT32 ProxyBridge_AddRule(const char* process_name, const char*
     // Append to tail so rules are evaluated in the order they were added,
     // matching the visual top-to-bottom order in the GUI (fixes issue #93).
     AcquireSRWLockExclusive(&g_rules_lock);
-    if (rules_list == NULL)
+    PROCESS_RULE **head = staging_rules ? &staged_rules : &rules_list;
+    if (*head == NULL)
     {
-        rules_list = rule;
+        *head = rule;
     }
     else
     {
-        PROCESS_RULE *tail = rules_list;
+        PROCESS_RULE *tail = *head;
         while (tail->next != NULL)
             tail = tail->next;
         tail->next = rule;
@@ -986,7 +1020,7 @@ PROXYBRIDGE_API BOOL ProxyBridge_DisableRule(UINT32 rule_id)
 
     BOOL found = FALSE;
     AcquireSRWLockExclusive(&g_rules_lock);
-    PROCESS_RULE *rule = rules_list;
+    PROCESS_RULE *rule = staging_rules ? staged_rules : rules_list;
     while (rule != NULL)
     {
         if (rule->rule_id == rule_id)

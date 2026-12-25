@@ -5,12 +5,14 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.Spinner;
+import android.widget.TextView;
 
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.interceptsuite.proxybridge.R;
 import com.interceptsuite.proxybridge.data.ConfigStore;
 import com.interceptsuite.proxybridge.model.AppConfig;
 import com.interceptsuite.proxybridge.model.ProxyConfig;
+import com.interceptsuite.proxybridge.model.ProxyFallbackPolicy;
 import com.interceptsuite.proxybridge.model.ProxyKind;
 import com.interceptsuite.proxybridge.model.ProxyRule;
 import com.interceptsuite.proxybridge.model.RuleAction;
@@ -86,12 +88,17 @@ public final class RuleEditorActivity extends EditorActivity {
                 selected = i + 1;
             }
         }
+        if (selected == 0 && rule.proxyId != null) {
+            selected = labels.size();
+            labels.add(getString(R.string.missing_proxy));
+        }
         proxy.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
         proxy.setSelection(selected);
+        String originalId = rule.proxyId;
         proxy.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                rule.proxyId = position == 0 ? null : proxies.get(position - 1).id;
+                rule.proxyId = position == 0 ? null : position > proxies.size() ? originalId : proxies.get(position - 1).id;
                 updateProxySection();
             }
 
@@ -107,6 +114,12 @@ public final class RuleEditorActivity extends EditorActivity {
         ProxyConfig chosen = rule.proxyId == null ? store().config().defaultProxy() : store().config().proxy(rule.proxyId);
         boolean httpWithUdp = viaProxy && chosen != null && chosen.kind == ProxyKind.HTTP
                 && rule.protocol != RuleProtocol.TCP;
+        if (httpUdp instanceof TextView) {
+            int msgRes = store().config().proxyFallbackPolicy == ProxyFallbackPolicy.DIRECT
+                    ? R.string.rule_http_udp_direct
+                    : R.string.rule_http_udp_block;
+            ((TextView) httpUdp).setText(msgRes);
+        }
         httpUdp.setVisibility(httpWithUdp ? View.VISIBLE : View.GONE);
     }
 

@@ -887,6 +887,7 @@
 }
 
 .callout-warn { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-fg); }
+.callout-danger { background: var(--block-bg); border: 1px solid var(--block-border); color: var(--block-fg); }
 .callout-accent { background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--text-primary); }
 .callout-proxy { background: var(--proxy-bg); border: 1px solid var(--proxy-border); color: var(--proxy-fg); }
 

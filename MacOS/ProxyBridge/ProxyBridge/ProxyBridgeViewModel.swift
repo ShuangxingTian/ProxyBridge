@@ -553,7 +553,7 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
         onExternalStateChanged?()
     }
 
-    func replaceProxyConfigs(_ configs: [ProxyConfig], defaultId: String?) {
+    func replaceProxyConfigs(_ configs: [ProxyConfig], defaultId: String?, alreadyApplied: Bool = false) {
         proxyConfigs = configs
         saveProxyConfigs()
         if let id = defaultId, configs.contains(where: { $0.id == id }) {
@@ -566,7 +566,7 @@ class ProxyBridgeViewModel: NSObject, ObservableObject {
             defaultProxyId = nil
             UserDefaults.standard.removeObject(forKey: "defaultProxyId")
         }
-        if let session = tunnelSession {
+        if !alreadyApplied, let session = tunnelSession {
             sendProxyConfigsToExtension(session: session)
             if !isPaused {
                 RuleManager.resyncRules(session: session) { _, _ in }

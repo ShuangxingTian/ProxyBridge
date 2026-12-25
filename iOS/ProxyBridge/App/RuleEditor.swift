@@ -11,7 +11,7 @@ struct RuleEditor: View {
     }
 
     private var udpWillBypassProxy: Bool {
-        let chosen = model.config.proxies.first { $0.id == rule.proxyId } ?? model.config.proxies.first
+        let chosen = rule.proxyId == nil ? model.config.proxies.first : model.config.proxies.first(where: { $0.id == rule.proxyId })
         return chosen?.kind == .http && rule.proto != .tcp
     }
 
@@ -64,6 +64,9 @@ struct RuleEditor: View {
                     if rule.action == .proxy {
                         Picker(i18n.t("rule.proxy"), selection: $rule.proxyId) {
                             Text(i18n.t("rule.defaultProxy")).tag(UUID?.none)
+                            if let missing = rule.proxyId, !model.config.proxies.contains(where: { $0.id == missing }) {
+                                Text(i18n.t("proxy.missing")).tag(UUID?.some(missing))
+                            }
                             ForEach(model.config.proxies) { Text($0.displayName).tag(UUID?.some($0.id)) }
                         }
                         if udpWillBypassProxy {
@@ -71,7 +74,7 @@ struct RuleEditor: View {
                                 Image(systemName: "info.circle.fill")
                                     .font(.footnote)
                                     .foregroundStyle(PBTheme.warnFg)
-                                Text(i18n.t("rule.httpUdpWarning"))
+                                Text(i18n.t(model.config.proxyFallbackPolicy == .direct ? "rule.httpUdpWarningDirect" : "rule.httpUdpWarningBlock"))
                                     .font(.footnote)
                                     .foregroundStyle(PBTheme.warnFg)
                             }

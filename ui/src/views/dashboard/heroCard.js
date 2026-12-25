@@ -6,7 +6,20 @@ import { proxyHealthPillHtml } from '../../dom.js';
 
 export function renderHeroCardHtml() {
   const defProxy = store.effectiveDefaultProxy;
-  const running = store.engineEnabled;
+  const status = store.engineStatus || (store.engineEnabled ? 'running' : 'stopped');
+  const running = status === 'running';
+  const busy = status === 'starting';
+  const pillCls = running ? 'pill-proxy' : (status === 'failed' || status === 'disconnected') ? 'pill-block' : 'pill-warn';
+  const dotCls = running ? 'active' : 'paused';
+  const statusLabelKey = status === 'running'
+    ? 'status.running'
+    : status === 'starting'
+      ? 'status.starting'
+      : status === 'disconnected'
+        ? 'status.disconnected'
+        : status === 'failed'
+          ? 'status.failed'
+          : 'status.paused';
   const endpointText = defProxy
     ? (defProxy.type === 'chain'
       ? `CHAIN · ${defProxy.chain?.length || 0}`
@@ -23,9 +36,9 @@ export function renderHeroCardHtml() {
 
   return `
     <div class="dash-hero-top">
-      <span class="pill ${running ? 'pill-proxy' : 'pill-warn'}" style="height:22px;gap:6px;flex-shrink:0">
-        <span class="status-dot ${running ? 'active' : 'paused'}" style="width:7px;height:7px"></span>
-        <span>${esc(running ? t('status.running') : t('status.paused'))}</span>
+      <span class="pill ${pillCls}" style="height:22px;gap:6px;flex-shrink:0" title="${esc(store.engineError || '')}">
+        <span class="status-dot ${dotCls}" style="width:7px;height:7px"></span>
+        <span>${esc(t(statusLabelKey))}</span>
       </span>
       <span class="mono cell-ellipsis" style="font-size:11.5px;color:var(--text-tertiary)">
         ${esc(endpointText)}
@@ -49,6 +62,7 @@ export function renderHeroCardHtml() {
       <button
         class="dash-power-btn ${running ? '' : 'paused'}"
         data-dash-action="toggle-engine"
+        ${busy ? 'disabled' : ''}
         title="${esc(running ? t('overview.pauseBtn') : t('overview.resumeBtn'))}"
         aria-label="${esc(running ? t('overview.pauseBtn') : t('overview.resumeBtn'))}"
       >

@@ -2,6 +2,8 @@ package com.interceptsuite.proxybridge.router;
 
 import com.interceptsuite.proxybridge.model.AppConfig;
 import com.interceptsuite.proxybridge.model.ProxyConfig;
+import com.interceptsuite.proxybridge.model.ProxyFallbackPolicy;
+import com.interceptsuite.proxybridge.model.ProxyKind;
 import com.interceptsuite.proxybridge.model.ProxyRule;
 import com.interceptsuite.proxybridge.model.RuleAction;
 import com.interceptsuite.proxybridge.model.RuleProtocol;
@@ -16,6 +18,7 @@ final class RuleEngine {
     private final List<CompiledRule> rules = new ArrayList<>();
     private final List<ProxyConfig> proxies = new ArrayList<>();
     private final RuleAction defaultAction;
+    private final ProxyFallbackPolicy fallbackPolicy;
 
     RuleEngine(AppConfig config) {
         for (ProxyRule rule : config.rules) {
@@ -27,6 +30,7 @@ final class RuleEngine {
             proxies.add(proxy.copy());
         }
         defaultAction = config.defaultAction;
+        fallbackPolicy = config.proxyFallbackPolicy == null ? ProxyFallbackPolicy.BLOCK : config.proxyFallbackPolicy;
     }
 
     /**
@@ -36,27 +40,35 @@ final class RuleEngine {
     Route route(byte[] ip, int port, boolean udp, List<String> domains) {
         for (CompiledRule rule : rules) {
             if (rule.matches(ip, port, udp, domains)) {
-                return resolve(rule.action, rule.proxyId);
+                return resolve(rule.action, rule.proxyId, udp);
             }
         }
-        return resolve(defaultAction, null);
+        return resolve(defaultAction, null, udp);
     }
 
-    private Route resolve(RuleAction action, String proxyId) {
+    private Route resolve(RuleAction action, String proxyId, boolean udp) {
         switch (action) {
             case BLOCK:
                 return Route.BLOCK;
             case PROXY:
                 ProxyConfig chosen = null;
-                for (ProxyConfig proxy : proxies) {
-                    if (proxy.id.equals(proxyId)) {
-                        chosen = proxy;
+                if (proxyId != null) {
+                    for (ProxyConfig proxy : proxies) {
+                        if (proxy.id.equals(proxyId)) {
+                            chosen = proxy;
+                            break;
+                        }
                     }
-                }
-                if (chosen == null && !proxies.isEmpty()) {
+                } else if (!proxies.isEmpty()) {
                     chosen = proxies.get(0);
                 }
-                return chosen == null ? Route.DIRECT : Route.via(chosen);
+                if (chosen == null) {
+                    return fallbackPolicy == ProxyFallbackPolicy.DIRECT ? Route.DIRECT : Route.BLOCK;
+                }
+                if (udp && chosen.kind == ProxyKind.HTTP) {
+                    return fallbackPolicy == ProxyFallbackPolicy.DIRECT ? Route.DIRECT : Route.BLOCK;
+                }
+                return Route.via(chosen);
             default:
                 return Route.DIRECT;
         }

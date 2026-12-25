@@ -22,11 +22,15 @@ final class LocalSocks5Server {
     }
 
     func route(ip: String, port: Int, isUDP: Bool) -> Route {
+        decision(ip: ip, port: port, isUDP: isUDP).route
+    }
+
+    func decision(ip: String, port: Int, isUDP: Bool) -> RuleDecision {
         let flow = FlowInfo(ip: ip, port: port, isUDP: isUDP, domains: DNSMapStore.shared.domains(forIP: ip))
         lock.lock()
         let engine = self.engine
         lock.unlock()
-        return engine.route(for: flow)
+        return engine.evaluate(for: flow)
     }
 
     /// Calls back with the TCP port to point hev at, once both the TCP and the UDP side are listening.

@@ -147,11 +147,10 @@ final class UdpRelay implements Runnable, Closeable {
         if (route.type == Route.Type.BLOCK) {
             return;
         }
-        // an HTTP proxy cannot carry UDP, so that traffic goes direct
         if (route.type == Route.Type.PROXY && route.proxy.kind == ProxyKind.SOCKS5) {
             session(source, "proxy:" + route.proxy.id, () -> new ProxySession(source, route.proxy))
                     .send(datagram.ip, datagram.port, buffer);
-        } else {
+        } else if (route.type == Route.Type.DIRECT) {
             session(source, "direct:" + IpAddress.format(datagram.ip) + ":" + datagram.port,
                     () -> new DirectSession(source, datagram.ip, datagram.port))
                     .send(datagram.ip, datagram.port, buffer);

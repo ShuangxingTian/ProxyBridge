@@ -2,6 +2,7 @@ import Foundation
 import WebKit
 import AppKit
 import UniformTypeIdentifiers
+import NetworkExtension
 
 @MainActor
 final class WebBridgeHandler: NSObject, WKScriptMessageHandler {
@@ -57,15 +58,120 @@ final class WebBridgeHandler: NSObject, WKScriptMessageHandler {
         }
     }
 
+    private var savingRouting = false
+
+    private func applyRouting(rules: [[String: Any]], configs: [ProxyBridgeViewModel.ProxyConfig],
+                              defaultId: String?) async throws {
+        let ids = configs.map { $0.id }
+        guard Set(ids).count == ids.count, !ids.contains(""),
+              defaultId.map({ ids.contains($0) }) ?? true,
+              ProxyChain.problems(in: configs).isEmpty,
+              configs.allSatisfy({ $0.isChain || (!$0.host.isEmpty && (1...65535).contains($0.port)) }),
+              rules.allSatisfy({ rule in
+                  guard let action = rule["action"] as? String else { return false }
+                  return ["BLOCK", "DIRECT", "DEFAULT"].contains(action) || ids.contains(action)
+              }) else { throw saveError("Invalid proxy, chain or rule target") }
+        _ = try JSONEncoder().encode(configs)
+        guard let session = viewModel.tunnelSession else { return }
+        let action = DefaultProxy.effectiveAction(defaultId: defaultId, proxyIds: ids)
+        let outcome: (Bool, String?) = await withCheckedContinuation { continuation in
+            RuleManager.applyRules(session: session, rules: viewModel.isPaused ? [] : rules,
+                                   defaultAction: action, configs: ProxyChain.messages(configs)) { accepted, _, message in
+                continuation.resume(returning: (accepted, message))
+            }
+        }
+        guard outcome.0 else {
+            throw saveError(outcome.1 ?? "Routing update failed. Check that the network extension is up to date.")
+        }
+    }
+
+    private func engineStateDict() -> [String: Any] {
+        let status: String
+        let connected: Bool
+        let error: String?
+        if let session = viewModel.tunnelSession {
+            switch session.status {
+            case .connected:
+                connected = true
+                status = viewModel.isPaused ? "stopped" : "running"
+                error = nil
+            case .connecting, .reasserting:
+                connected = true
+                status = "starting"
+                error = nil
+            case .disconnecting:
+                connected = false
+                status = "stopped"
+                error = nil
+            case .disconnected, .invalid:
+                connected = false
+                status = "disconnected"
+                error = "Network extension is disconnected"
+            @unknown default:
+                connected = false
+                status = "disconnected"
+                error = "Unknown network extension status"
+            }
+        } else {
+            connected = false
+            status = viewModel.isProxyActive ? "starting" : "disconnected"
+            error = viewModel.isProxyActive ? nil : "Network extension session is not connected"
+        }
+        return [
+            "engineStatus": status,
+            "engineConnected": connected,
+            "engineEnabled": !viewModel.isPaused && connected,
+            "engineError": error ?? NSNull()
+        ]
+    }
+
+    private func saveError(_ message: String) -> NSError {
+        NSError(domain: "ProxyBridge.Routing", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
     private func handle(method: String, params: [String: Any]) async throws -> Any {
+        if savingRouting && ["save_rules", "save_proxies", "switch_profile", "rename_profile", "create_profile",
+                             "import_profile", "delete_profile", "set_engine_enabled"].contains(method) {
+            throw saveError("Another routing update is in progress")
+        }
         switch method {
         case "get_initial_state":
             return initialStateDict()
 
+        case "refresh_engine_status":
+            return engineStateDict()
+
         case "set_engine_enabled":
             let enabled = params["enabled"] as? Bool ?? true
+            if let session = viewModel.tunnelSession {
+                savingRouting = true
+                defer { savingRouting = false }
+                if !enabled {
+                    let outcome: (Bool, String) = await withCheckedContinuation { continuation in
+                        RuleManager.clearRules(session: session) { ok, message in
+                            continuation.resume(returning: (ok, message))
+                        }
+                    }
+                    guard outcome.0 else {
+                        throw saveError("Failed to pause routing: \(outcome.1)")
+                    }
+                } else {
+                    let rules = UserDefaults.standard.array(forKey: "proxyRules") as? [[String: Any]] ?? []
+                    let ids = viewModel.proxyConfigs.map { $0.id }
+                    let action = DefaultProxy.effectiveAction(defaultId: viewModel.defaultProxyId, proxyIds: ids)
+                    let outcome: (Bool, String?) = await withCheckedContinuation { continuation in
+                        RuleManager.applyRules(session: session, rules: rules,
+                                               defaultAction: action, configs: ProxyChain.messages(viewModel.proxyConfigs)) { ok, _, message in
+                            continuation.resume(returning: (ok, message))
+                        }
+                    }
+                    guard outcome.0 else {
+                        throw saveError(outcome.1 ?? "Failed to resume routing")
+                    }
+                }
+            }
             viewModel.setPaused(!enabled)
-            return ["engineEnabled": !viewModel.isPaused]
+            return engineStateDict()
 
         case "update_setting":
             guard let key = params["key"] as? String else { return ["ok": false] }
@@ -73,27 +179,46 @@ final class WebBridgeHandler: NSObject, WKScriptMessageHandler {
             return ["ok": true]
 
         case "switch_profile":
-            guard let name = params["name"] as? String else { return NSNull() }
+            guard let name = params["name"] as? String, !name.isEmpty else {
+                throw saveError("Profile name cannot be empty")
+            }
+            guard viewModel.profiles.contains(name) else {
+                throw saveError("Profile '\(name)' does not exist")
+            }
             viewModel.switchProfile(to: name)
             return profileStateDict()
 
         case "create_profile":
-            guard let name = params["name"] as? String else { return NSNull() }
+            guard let name = params["name"] as? String, !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+                throw saveError("Profile name cannot be empty")
+            }
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            guard !viewModel.profiles.contains(trimmed) else {
+                throw saveError("Profile '\(trimmed)' already exists")
+            }
             if let dupFrom = params["duplicateFrom"] as? String, !dupFrom.isEmpty {
-                viewModel.duplicateProfile(from: dupFrom, to: name)
+                viewModel.duplicateProfile(from: dupFrom, to: trimmed)
             } else {
-                viewModel.createProfile(name)
+                viewModel.createProfile(trimmed)
             }
             return profileStateDict()
 
         case "rename_profile":
             guard let oldName = params["oldName"] as? String,
-                  let newName = params["newName"] as? String else { return NSNull() }
+                  let newName = params["newName"] as? String,
+                  !newName.trimmingCharacters(in: .whitespaces).isEmpty else {
+                throw saveError("Invalid profile rename parameters")
+            }
             viewModel.renameProfile(oldName, to: newName)
             return ["activeProfile": viewModel.activeProfile, "profiles": viewModel.profiles]
 
         case "delete_profile":
-            guard let name = params["name"] as? String else { return NSNull() }
+            guard let name = params["name"] as? String, viewModel.profiles.contains(name) else {
+                throw saveError("Profile does not exist")
+            }
+            guard viewModel.profiles.count > 1 else {
+                throw saveError("Cannot delete the last remaining profile")
+            }
             viewModel.deleteProfile(name)
             return profileStateDict()
 
@@ -101,24 +226,34 @@ final class WebBridgeHandler: NSObject, WKScriptMessageHandler {
             guard let jsonString = params["jsonString"] as? String,
                   let data = jsonString.data(using: .utf8),
                   viewModel.importProfile(from: data) else {
-                return NSNull()
+                throw saveError("Invalid profile JSON")
             }
             return profileStateDict()
 
         case "save_rules":
-            let rawRules = params["rules"] as? [[String: Any]] ?? []
-            let savedDicts = rawRules.map { self.mapRuleFromWeb($0).toDict() }
-            UserDefaults.standard.set(savedDicts, forKey: "proxyRules")
-            if let session = viewModel.tunnelSession, !viewModel.isPaused {
-                RuleManager.resyncRules(session: session) { _, _ in }
+            guard let raw = params["rules"] as? [[String: Any]],
+                  raw.allSatisfy({ $0["action"] is String && $0["protocol"] is String }) else {
+                throw saveError("Invalid rule list")
             }
+            savingRouting = true
+            defer { savingRouting = false }
+            let rules = raw.map { mapRuleFromWeb($0).toDict() }
+            try await applyRouting(rules: rules, configs: viewModel.proxyConfigs, defaultId: viewModel.defaultProxyId)
+            UserDefaults.standard.set(rules, forKey: "proxyRules")
             return ["ok": true]
 
         case "save_proxies":
-            let rawProxies = params["proxies"] as? [[String: Any]] ?? []
-            let configs = rawProxies.compactMap { self.mapProxyFromWeb($0) }
-            let defaultId = params["defaultProxyId"] as? String
-            viewModel.replaceProxyConfigs(configs, defaultId: defaultId)
+            guard let raw = params["proxies"] as? [[String: Any]] else { throw saveError("Invalid proxy list") }
+            savingRouting = true
+            defer { savingRouting = false }
+            let configs = try raw.map { item -> ProxyBridgeViewModel.ProxyConfig in
+                guard let proxy = mapProxyFromWeb(item) else { throw saveError("Invalid proxy entry") }
+                return proxy
+            }
+            let id = params["defaultProxyId"] as? String
+            let rules = UserDefaults.standard.array(forKey: "proxyRules") as? [[String: Any]] ?? []
+            try await applyRouting(rules: rules, configs: configs, defaultId: id)
+            viewModel.replaceProxyConfigs(configs, defaultId: id, alreadyApplied: true)
             return ["ok": true]
 
         case "save_log_filters":
@@ -237,8 +372,7 @@ final class WebBridgeHandler: NSObject, WKScriptMessageHandler {
             guard let data = try? JSONEncoder().encode(f) else { return nil }
             return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         }
-        return [
-            "engineEnabled": !viewModel.isPaused,
+        var dict: [String: Any] = [
             "activeProfile": viewModel.activeProfile,
             "profiles": viewModel.profiles,
             "proxies": proxies,
@@ -249,6 +383,10 @@ final class WebBridgeHandler: NSObject, WKScriptMessageHandler {
             "autoClearLogs": viewModel.isLogAutoClear,
             "logFilters": filters
         ]
+        for (k, v) in engineStateDict() {
+            dict[k] = v
+        }
+        return dict
     }
 
     // MARK: - Model Mapping

@@ -96,3 +96,8 @@ install: $(TARGET)
 	ldconfig
 
 .PHONY: all clean install test-rules libbpf-static libbpf-path
+
+.PHONY: test-profile-replace
+test-profile-replace: $(OBJECTS) tests/profile_replace_test.c ../profile/pb_profile.c
+	$(CC) $(CFLAGS) -UNDEBUG tests/profile_replace_test.c ../profile/pb_profile.c $(OBJECTS) $(LIBS) -o $(BUILD_DIR)/profile_replace_test
+	$(BUILD_DIR)/profile_replace_test

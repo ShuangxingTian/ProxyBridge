@@ -39,6 +39,25 @@ export function renderInspector(actions) {
   }
 }
 
+function inspectorErrorHtml(insp) {
+  if (!insp?.error) return '';
+  return `
+    <div class="callout callout-danger" id="insp-error-banner" role="alert">
+      <span style="display:flex;align-items:flex-start;gap:8px;min-width:0">
+        ${icon('alert', 14)}
+        <span style="word-break:break-word">${esc(insp.error)}</span>
+      </span>
+    </div>
+  `;
+}
+
+function clearInspectorError(el, insp) {
+  if (!insp?.error) return;
+  insp.error = null;
+  const banner = el.querySelector('#insp-error-banner');
+  if (banner) banner.remove();
+}
+
 function drawerShell(title, bodyHtml, footerHtml = '') {
   return `
     <div class="inspector-inner">
@@ -154,8 +173,10 @@ function renderRuleEditor(el, insp, actions) {
   const firstSocks5 = store.proxies.find((p) => p.type === 'socks5');
 
   const defProxy = store.effectiveDefaultProxy;
+  const isSaving = Boolean(insp.saving || store.savingRouting);
 
   const body = `
+    ${inspectorErrorHtml(insp)}
     ${!existing ? `
       <div class="callout callout-accent" style="align-items:center;padding:8px 12px">
         <span style="font-size:12px;color:var(--text-secondary)">${esc(t('tpl.subtitle'))}</span>
@@ -241,8 +262,8 @@ function renderRuleEditor(el, insp, actions) {
   `;
 
   const footer = `
-    <button class="btn" id="re-cancel">${esc(t('ruleEdit.cancel'))}</button>
-    <button class="btn btn-primary" id="re-save">${esc(t('ruleEdit.save'))}</button>
+    <button class="btn" id="re-cancel" ${isSaving ? 'disabled' : ''}>${esc(t('ruleEdit.cancel'))}</button>
+    <button class="btn btn-primary" id="re-save" ${isSaving ? 'disabled' : ''}>${esc(isSaving ? t('common.saving') : t('ruleEdit.save'))}</button>
   `;
 
   el.innerHTML = drawerShell(existing ? t('ruleEdit.editTitle') : t('ruleEdit.addTitle'), body, footer);
@@ -251,24 +272,27 @@ function renderRuleEditor(el, insp, actions) {
   el.querySelector('#re-cancel')?.addEventListener('click', () => actions.closeInspector());
   el.querySelector('#re-from-tpl')?.addEventListener('click', () => actions.openTemplatesModal());
 
-  el.querySelector('#re-name')?.addEventListener('input', (e) => { draft.name = e.target.value; });
-  el.querySelector('#re-proc')?.addEventListener('input', (e) => { draft.processNames = e.target.value; });
-  el.querySelector('#re-ports')?.addEventListener('input', (e) => { draft.targetPorts = e.target.value; });
+  el.querySelector('#re-name')?.addEventListener('input', (e) => { draft.name = e.target.value; clearInspectorError(el, insp); });
+  el.querySelector('#re-proc')?.addEventListener('input', (e) => { draft.processNames = e.target.value; clearInspectorError(el, insp); });
+  el.querySelector('#re-ports')?.addEventListener('input', (e) => { draft.targetPorts = e.target.value; clearInspectorError(el, insp); });
   el.querySelector('#re-hosts')?.addEventListener('input', (e) => {
     const prevWarn = isHostnamePattern(draft.targetHosts);
     draft.targetHosts = e.target.value;
+    clearInspectorError(el, insp);
     if (prevWarn !== isHostnamePattern(draft.targetHosts)) renderInspector(actions);
   });
 
   el.querySelectorAll('[data-re-proto]').forEach((b) => {
     b.addEventListener('click', () => {
       draft.protocol = b.dataset.reProto;
+      clearInspectorError(el, insp);
       renderInspector(actions);
     });
   });
 
   el.querySelector('#re-action')?.addEventListener('change', (e) => {
     draft.action = e.target.value;
+    clearInspectorError(el, insp);
     renderInspector(actions);
   });
 
@@ -339,8 +363,10 @@ function renderProxyEditor(el, insp, actions) {
 
   const portNum = Number(draft.port);
   const valid = draft.host.trim().length > 0 && Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535;
+  const isSaving = Boolean(insp.saving || store.savingRouting);
 
   const body = `
+    ${inspectorErrorHtml(insp)}
     <div class="callout callout-accent" style="flex-direction:column;gap:8px">
       <div style="font-weight:600;display:flex;align-items:center;gap:6px">
         ${icon('clipboard', 14)} ${esc(t('proxyEdit.pasteTitle'))}
@@ -403,8 +429,8 @@ function renderProxyEditor(el, insp, actions) {
   `;
 
   const footer = `
-    <button class="btn" id="pe-cancel">${esc(t('common.cancel'))}</button>
-    <button class="btn btn-primary" id="pe-save" ${valid ? '' : 'disabled'}>${esc(t('proxyEdit.save'))}</button>
+    <button class="btn" id="pe-cancel" ${isSaving ? 'disabled' : ''}>${esc(t('common.cancel'))}</button>
+    <button class="btn btn-primary" id="pe-save" ${(valid && !isSaving) ? '' : 'disabled'}>${esc(isSaving ? t('common.saving') : t('proxyEdit.save'))}</button>
   `;
 
   el.innerHTML = drawerShell(existing ? t('proxyEdit.editTitle') : t('proxyEdit.addTitle'), body, footer);
@@ -416,7 +442,7 @@ function renderProxyEditor(el, insp, actions) {
     const p = Number(draft.port);
     const ok = draft.host.trim().length > 0 && Number.isInteger(p) && p >= 1 && p <= 65535;
     const btn = el.querySelector('#pe-save');
-    if (btn) btn.disabled = !ok;
+    if (btn) btn.disabled = !ok || Boolean(insp.saving || store.savingRouting);
   };
 
   el.querySelector('#pe-paste-input')?.addEventListener('input', (e) => { draft.pasteText = e.target.value; });
@@ -440,15 +466,16 @@ function renderProxyEditor(el, insp, actions) {
     renderInspector(actions);
   });
 
-  el.querySelector('#pe-name')?.addEventListener('input', (e) => { draft.name = e.target.value; });
-  el.querySelector('#pe-host')?.addEventListener('input', (e) => { draft.host = e.target.value; updateSaveBtn(); });
-  el.querySelector('#pe-port')?.addEventListener('input', (e) => { draft.port = e.target.value; updateSaveBtn(); });
-  el.querySelector('#pe-user')?.addEventListener('input', (e) => { draft.username = e.target.value; });
-  el.querySelector('#pe-pass')?.addEventListener('input', (e) => { draft.password = e.target.value; });
+  el.querySelector('#pe-name')?.addEventListener('input', (e) => { draft.name = e.target.value; clearInspectorError(el, insp); });
+  el.querySelector('#pe-host')?.addEventListener('input', (e) => { draft.host = e.target.value; clearInspectorError(el, insp); updateSaveBtn(); });
+  el.querySelector('#pe-port')?.addEventListener('input', (e) => { draft.port = e.target.value; clearInspectorError(el, insp); updateSaveBtn(); });
+  el.querySelector('#pe-user')?.addEventListener('input', (e) => { draft.username = e.target.value; clearInspectorError(el, insp); });
+  el.querySelector('#pe-pass')?.addEventListener('input', (e) => { draft.password = e.target.value; clearInspectorError(el, insp); });
 
   el.querySelectorAll('[data-pe-type]').forEach((b) => {
     b.addEventListener('click', () => {
       draft.type = b.dataset.peType;
+      clearInspectorError(el, insp);
       renderInspector(actions);
     });
   });
@@ -489,8 +516,10 @@ function renderChainEditor(el, insp, actions) {
   insp.draft = draft;
 
   const canSave = draft.hops.length >= 2 && draft.hops.length <= 6;
+  const isSaving = Boolean(insp.saving || store.savingRouting);
 
   const body = `
+    ${inspectorErrorHtml(insp)}
     <div class="field-hint">${esc(t('chainEdit.desc'))}</div>
 
     <div class="field">
@@ -535,19 +564,20 @@ function renderChainEditor(el, insp, actions) {
   `;
 
   const footer = `
-    <button class="btn" id="ce-cancel">${esc(t('common.cancel'))}</button>
-    <button class="btn btn-primary" id="ce-save" ${canSave ? '' : 'disabled'}>${esc(t('proxyEdit.save'))}</button>
+    <button class="btn" id="ce-cancel" ${isSaving ? 'disabled' : ''}>${esc(t('common.cancel'))}</button>
+    <button class="btn btn-primary" id="ce-save" ${(canSave && !isSaving) ? '' : 'disabled'}>${esc(isSaving ? t('common.saving') : t('proxyEdit.save'))}</button>
   `;
 
   el.innerHTML = drawerShell(existing ? t('chainEdit.editTitle') : t('chainEdit.addTitle'), body, footer);
 
   el.querySelector('#insp-close-btn')?.addEventListener('click', () => actions.closeInspector());
   el.querySelector('#ce-cancel')?.addEventListener('click', () => actions.closeInspector());
-  el.querySelector('#ce-name')?.addEventListener('input', (e) => { draft.name = e.target.value; });
+  el.querySelector('#ce-name')?.addEventListener('input', (e) => { draft.name = e.target.value; clearInspectorError(el, insp); });
 
   el.querySelector('#ce-add-hop')?.addEventListener('change', (e) => {
     if (e.target.value) {
       draft.hops.push(e.target.value);
+      clearInspectorError(el, insp);
       renderInspector(actions);
     }
   });

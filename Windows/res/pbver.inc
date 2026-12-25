@@ -5,9 +5,9 @@
 #ifndef PB_VER_MAJOR
 #define PB_VER_MAJOR 4
 #define PB_VER_MINOR 4
-#define PB_VER_PATCH 0
+#define PB_VER_PATCH 1
 #define PB_VER_BUILD 0
-#define PB_VER_STR   "4.4.0"
+#define PB_VER_STR   "4.4.1"
 #endif
 
 VS_VERSION_INFO VERSIONINFO

@@ -21,9 +21,13 @@ const saved = loadPrefs();
 
 export const store = {
   // Core domain state (populated from BridgeClient)
-  version: '3.2.0',
+  version: '4.4.1',
   platform: 'macOS',
+  engineStatus: 'running', // 'disconnected' | 'starting' | 'running' | 'stopped' | 'failed'
+  engineConnected: true,
+  engineError: null,
   engineEnabled: true,
+  savingRouting: false,
   activeProfile: 'Default',
   profiles: ['Default'],
   proxies: [],
@@ -36,7 +40,9 @@ export const store = {
   exitIpCheckEnabled: true,
   exitIpEndpoint: 'https://api.ip.sb/geoip',
   runAtStartup: false,
+  runAtStartupSupported: true,
   closeToTray: true,
+  storageNotices: [],
   connections: [],
   activityLogs: [],
 
