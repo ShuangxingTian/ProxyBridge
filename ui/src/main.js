@@ -11,7 +11,7 @@ import {
   openSimulatorModal,
 } from './components/modal.js';
 import { showToast, closeContextMenu } from './components/toast.js';
-import { mountOverview, updateOverview } from './views/overview.js';
+import { mountDashboard, updateDashboard } from './views/dashboard/index.js';
 import { mountConnections, updateConnections } from './views/connections.js';
 import { mountRules, updateRules } from './views/rules.js';
 import { mountProxies, updateProxies } from './views/proxies.js';
@@ -32,7 +32,7 @@ function showUndoToast(message, onUndo) {
 }
 
 const VIEWS = {
-  overview: { mount: mountOverview, update: updateOverview },
+  overview: { mount: mountDashboard, update: updateDashboard },
   connections: { mount: mountConnections, update: updateConnections },
   rules: { mount: mountRules, update: updateRules },
   proxies: { mount: mountProxies, update: updateProxies },
@@ -51,6 +51,12 @@ const actions = {
     store.inspector = null;
     store.selectedConnId = null;
     store.notify('all');
+  },
+
+  toggleSidebar() {
+    store.sidebarExpanded = !store.sidebarExpanded;
+    store.persistPrefs();
+    updateSidebar();
   },
 
   setLanguage(pref) {

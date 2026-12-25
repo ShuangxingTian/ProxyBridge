@@ -422,9 +422,9 @@ function renderGroupedAppCard(g) {
           <div class="app-group-hosts mono">${esc(Array.from(g.hosts).join(' · '))}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-          ${g.proxyCount > 0 ? `<span class="pill pill-proxy num">${esc(t('overview.proxyCount'))} ${g.proxyCount}</span>` : ''}
-          ${g.blockCount > 0 ? `<span class="pill pill-block num">${esc(t('overview.blockCount'))} ${g.blockCount}</span>` : ''}
-          ${g.directCount > 0 ? `<span class="pill pill-direct num">${esc(t('overview.directCount'))} ${g.directCount}</span>` : ''}
+          ${g.proxyCount > 0 ? `<span class="pill pill-proxy num">${esc(t('dash.proxyCount'))} ${g.proxyCount}</span>` : ''}
+          ${g.blockCount > 0 ? `<span class="pill pill-block num">${esc(t('dash.blockCount'))} ${g.blockCount}</span>` : ''}
+          ${g.directCount > 0 ? `<span class="pill pill-direct num">${esc(t('dash.directCount'))} ${g.directCount}</span>` : ''}
           <button class="btn btn-ghost btn-icon sm" data-group-more title="Actions">${icon('more', 14)}</button>
         </div>
       </div>

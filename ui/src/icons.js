@@ -1,7 +1,7 @@
 // Clean inline Lucide-style SVG icons (zero external CDN dependency)
 
 const PATHS = {
-  logo: '<path d="M4 17c3-6 13-6 16 0"/><path d="M7 13c2-3.5 8-3.5 10 0"/><circle cx="12" cy="17" r="2.2" fill="currentColor" stroke="none"/><path d="M4 7h16M8 4l-4 3 4 3M16 4l4 3-4 3"/>',
+  panelLeft: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M9 3v18"/>',
   overview: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
   connections: '<path d="M4 12h4l2-6 4 12 2-6h4"/>',
   rules: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="3.5" cy="18" r="1.3" fill="currentColor" stroke="none"/>',
@@ -60,6 +60,16 @@ const AVATAR_PALETTE = [
 export function appDisplayMeta(processName = '') {
   const raw = String(processName || 'Unknown');
   const lower = raw.toLowerCase();
+  if (lower.includes('antigravity') || lower === 'agy' || lower === 'agy.exe') return { short: 'Antigravity', abbr: 'AG', color: '#D97757' };
+  if (lower.includes('claude')) return { short: 'Claude', abbr: 'Cl', color: '#C96B4B' };
+  if (lower.includes('codex')) return { short: 'Codex', abbr: 'Cx', color: '#1C1B18' };
+  if (lower.includes('gemini')) return { short: 'Gemini', abbr: 'Gm', color: '#4285F4' };
+  if (lower.includes('windsurf')) return { short: 'Windsurf', abbr: 'Ws', color: '#1A9B8E' };
+  if (lower.includes('trae')) return { short: 'Trae', abbr: 'Tr', color: '#27B57E' };
+  if (lower.includes('kiro')) return { short: 'Kiro', abbr: 'Kr', color: '#6E4BC4' };
+  if (lower.includes('opencode')) return { short: 'OpenCode', abbr: 'OC', color: '#4B5563' };
+  if (lower.includes('aider')) return { short: 'Aider', abbr: 'Ai', color: '#B87D24' };
+  if (lower.includes('zed')) return { short: 'Zed', abbr: 'Zd', color: '#2A68B8' };
   if (lower.includes('telegram')) return { short: 'Telegram', abbr: 'Tg', color: '#289FD9' };
   if (lower.includes('chrome')) return { short: 'Chrome', abbr: 'Ch', color: '#2F76D2' };
   if (lower.includes('safari')) return { short: 'Safari', abbr: 'Sa', color: '#2680EB' };

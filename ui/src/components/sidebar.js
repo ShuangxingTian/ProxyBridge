@@ -16,67 +16,46 @@ export function mountSidebar(actions) {
   ];
 
   el.innerHTML = `
-    <div class="sidebar-brand">
-      <div class="brand-mark">
-        <div class="brand-logo">${icon('logo', 15)}</div>
-        <span class="brand-name">${esc(t('appName'))}</span>
-      </div>
-    </div>
-
-    <div class="sidebar-status-card">
-      <div class="status-left">
-        <span class="status-dot" id="sb-status-dot"></span>
-        <div style="min-width:0">
-          <div class="status-title" id="sb-status-title"></div>
-          <div class="status-sub" id="sb-status-sub"></div>
-        </div>
-      </div>
+    <div class="sidebar-toggle-row">
       <button
-        class="switch"
-        id="sidebar-engine-toggle"
-        role="switch"
-        aria-checked="true"
-      ></button>
+        class="rail-btn"
+        id="btn-sidebar-toggle"
+        data-tooltip="${esc(t('sidebar.expand'))}"
+        aria-label="${esc(t('sidebar.expand'))}"
+      >
+        <span class="nav-icon">${icon('panelLeft', 16)}</span>
+        <span class="rail-label" style="font-weight:650;color:var(--text-primary)">${esc(t('appName'))}</span>
+      </button>
     </div>
-
-    <button class="profile-trigger" id="sidebar-profile-trigger">
-      <div class="profile-trigger-meta">
-        <span class="profile-trigger-label">${esc(t('profile.label'))}</span>
-        <span class="profile-trigger-name" id="sb-profile-name"></span>
-      </div>
-      <span style="color:var(--text-tertiary);display:inline-flex">${icon('chevronDown', 14)}</span>
-    </button>
 
     <nav class="sidebar-nav">
       ${navItems.map((item) => `
-        <button class="nav-item" data-nav="${item.id}">
-          <span class="nav-icon">${icon(item.icon, 15)}</span>
-          <span>${esc(item.label)}</span>
+        <button class="rail-btn" data-nav="${item.id}" data-tooltip="${esc(item.label)}" aria-label="${esc(item.label)}">
+          <span class="nav-icon">${icon(item.icon, 16)}</span>
+          <span class="rail-label">${esc(item.label)}</span>
           ${item.hasBadge ? `<span class="nav-badge" id="sb-badge-${item.id}" hidden></span>` : ''}
         </button>
       `).join('')}
     </nav>
 
     <div class="sidebar-footer">
-      <button class="nav-item" data-nav="settings" style="flex:1;width:auto">
-        <span class="nav-icon">${icon('settings', 15)}</span>
-        <span>${esc(t('nav.settings'))}</span>
-        <span class="settings-alert-dot" id="sb-settings-dot" hidden aria-label="Warnings"></span>
+      <button class="rail-btn" id="btn-quick-theme" data-tooltip="${esc(t('settings.theme'))}" aria-label="${esc(t('settings.theme'))}">
+        <span class="nav-icon" id="sb-theme-icon"></span>
+        <span class="rail-label" id="sb-theme-label"></span>
       </button>
-      <button class="btn btn-ghost btn-icon" id="btn-quick-theme" title="${esc(t('settings.theme'))}" aria-label="${esc(t('settings.theme'))}"></button>
+      <button class="rail-btn" data-nav="settings" data-tooltip="${esc(t('nav.settings'))}" aria-label="${esc(t('nav.settings'))}">
+        <span class="nav-icon">${icon('settings', 16)}</span>
+        <span class="rail-label">${esc(t('nav.settings'))}</span>
+      </button>
     </div>
   `;
 
+  el.querySelector('#btn-sidebar-toggle')?.addEventListener('click', () => {
+    actions.toggleSidebar();
+  });
+
   el.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => actions.navigate(btn.dataset.nav));
-  });
-
-  el.querySelector('#sidebar-engine-toggle')?.addEventListener('click', () => {
-    actions.toggleEngine();
-  });
-
-  el.querySelector('#sidebar-profile-trigger')?.addEventListener('click', (e) => {
-    actions.openProfilePopover(e.currentTarget.getBoundingClientRect());
   });
 
   el.querySelector('#btn-quick-theme')?.addEventListener('click', () => {
@@ -91,29 +70,16 @@ export function updateSidebar() {
   const el = document.getElementById('sidebar');
   if (!el) return;
 
-  // Engine status card
-  const dot = el.querySelector('#sb-status-dot');
-  if (dot) {
-    dot.classList.toggle('active', store.engineEnabled);
-    dot.classList.toggle('paused', !store.engineEnabled);
-  }
-  const stTitle = el.querySelector('#sb-status-title');
-  if (stTitle) stTitle.textContent = store.engineEnabled ? t('status.running') : t('status.paused');
-  const stSub = el.querySelector('#sb-status-sub');
-  if (stSub) stSub.textContent = store.engineEnabled ? t('status.runningSub') : t('status.pausedSub');
+  const expanded = Boolean(store.sidebarExpanded);
+  el.classList.toggle('expanded', expanded);
 
-  const sw = el.querySelector('#sidebar-engine-toggle');
-  if (sw) {
-    sw.classList.toggle('on', store.engineEnabled);
-    sw.setAttribute('aria-checked', String(store.engineEnabled));
-    sw.title = store.engineEnabled ? t('overview.pauseBtn') : t('overview.resumeBtn');
+  const toggleBtn = el.querySelector('#btn-sidebar-toggle');
+  if (toggleBtn) {
+    const tip = expanded ? t('sidebar.collapse') : t('sidebar.expand');
+    toggleBtn.setAttribute('data-tooltip', tip);
+    toggleBtn.setAttribute('aria-label', tip);
   }
 
-  // Active profile
-  const profName = el.querySelector('#sb-profile-name');
-  if (profName) profName.textContent = store.activeProfile;
-
-  // Nav active states
   el.querySelectorAll('[data-nav]').forEach((btn) => {
     const id = btn.dataset.nav;
     const active = id === 'settings'
@@ -122,7 +88,6 @@ export function updateSidebar() {
     btn.classList.toggle('active', active);
   });
 
-  // Badges
   const focusedCount = store.connections.filter((c) => {
     if (c.routeKind === 'direct') return false;
     if (store.hideSystemNoise && isSystemNoiseProcess(c.process, store.mutedProcesses)) return false;
@@ -141,17 +106,17 @@ export function updateSidebar() {
   setBadge('rules', activeRuleCount);
   setBadge('proxies', proxyCount);
 
-  // Settings warning dot
-  const hasAlertLogs = store.activityLogs.some((l) => l.level === 'ERROR' || l.level === 'WARN');
-  const dotEl = el.querySelector('#sb-settings-dot');
-  if (dotEl) dotEl.hidden = !hasAlertLogs;
-
-  // Single theme button: matches current mode (Sun = Light, Moon = Dark)
+  // Theme button sits above Settings; single icon matching current mode
   const isDark = document.documentElement.dataset.theme === 'dark';
+  const themeIcon = el.querySelector('#sb-theme-icon');
+  const themeLabel = el.querySelector('#sb-theme-label');
   const themeBtn = el.querySelector('#btn-quick-theme');
+  const nextIcon = icon(isDark ? 'moon' : 'sun', 16);
+  const labelText = t(isDark ? 'settings.themeDark' : 'settings.themeLight');
+  if (themeIcon && themeIcon.innerHTML !== nextIcon) themeIcon.innerHTML = nextIcon;
+  if (themeLabel) themeLabel.textContent = labelText;
   if (themeBtn) {
-    const nextIcon = icon(isDark ? 'moon' : 'sun', 15);
-    if (themeBtn.innerHTML !== nextIcon) themeBtn.innerHTML = nextIcon;
-    themeBtn.title = t(isDark ? 'settings.themeDark' : 'settings.themeLight');
+    themeBtn.setAttribute('data-tooltip', labelText);
+    themeBtn.setAttribute('aria-label', labelText);
   }
 }

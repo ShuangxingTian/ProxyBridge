@@ -44,9 +44,11 @@ export const store = {
   language: saved.language || 'zh-CN', // 'system' | 'zh-CN' | 'en'
   theme: saved.theme || 'light',       // 'system' | 'light' | 'dark'
   accent: saved.accent || 'warm',      // 'warm' | 'blue'
+  sidebarExpanded: saved.sidebarExpanded ?? false,
 
   // Navigation & Inspector State
   activeNav: 'overview', // overview | connections | rules | proxies | activity | settings
+  dashConnTab: 'focused', // 'focused' | 'unproxied'
   inspector: null,       // null | { type: 'connection'|'rule'|'proxy'|'chain'|'checker'|'logFilters', id?, data? }
 
   // Connections Anti-Noise View State (confirmed strategy defaults!)
@@ -91,6 +93,7 @@ export const store = {
       language: this.language,
       theme: this.theme,
       accent: this.accent,
+      sidebarExpanded: this.sidebarExpanded,
       hideSystemNoise: this.hideSystemNoise,
       mutedProcesses: this.mutedProcesses,
     });
