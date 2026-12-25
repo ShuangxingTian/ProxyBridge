@@ -193,9 +193,9 @@ jobs:
         grep -q "4\." <<<"$(LD_LIBRARY_PATH="$PWD" ./ProxyBridge --version 2>&1 || true)" && echo "✓ CLI reports a version" || true
         cli_deps="$(LD_LIBRARY_PATH="$PWD" ldd ./ProxyBridge)"
         grep -q libproxybridge <<<"$cli_deps" && echo "✓ CLI links libproxybridge.so"
-        # the GUI must carry an $ORIGIN runpath so it finds the library in its own directory
-        gui_dyn="$(readelf -d ./ProxyBridgeGUI)"
-        grep -q 'RUNPATH.*\$ORIGIN' <<<"$gui_dyn" && echo "✓ GUI runpath is \$ORIGIN"
+        # Verify the unified Tauri v2 GUI executable links WebKit2GTK 4.1 (talks to daemon via Unix socket IPC)
+        test -x ./ProxyBridgeGUI && echo "✓ GUI is executable"
+        ldd ./ProxyBridgeGUI | grep -q "libwebkit2gtk-4.1" && echo "✓ GUI links libwebkit2gtk-4.1"
         # the library must export the public API
         exports="$(nm -D libproxybridge.so)"
         for sym in ProxyBridge_Start ProxyBridge_Stop ProxyBridge_AddRule ProxyBridge_AddProxy ProxyBridge_ValidateRule; do
@@ -210,25 +210,29 @@ jobs:
 
     - name: Portability - run the binaries on older distributions (issue 146)
       # BIND_NOW makes the loader resolve every glibc symbol at start-up, so a clean --help run in these images proves the
-      # binaries do not need a newer glibc than Ubuntu 22.04 / Debian 12 / RHEL 9 era systems provide.
+      # CLI and library do not need a newer glibc than Ubuntu 22.04 / Debian 12 / RHEL 9 era systems provide.
+      # The Rust Tauri v2 GUI requires WebKit2GTK 4.1 (Ubuntu 24.04 era), verified in its own ubuntu:24.04 container.
       run: |
         set -e
         out="$PWD/Linux/output"
-        # The library and the command line program must run in a bare image with nothing installed; only the GUI needs GTK3.
-        run_in() { # image, command that installs GTK3 for the GUI check
-          echo "::group::$1"
+        run_cli_in() { # image
+          echo "::group::$1 (CLI & library)"
           docker run --rm -v "$out:/out:ro" "$1" sh -c "
             /out/ProxyBridge --help | grep -q -- '--profile' && echo 'CLI starts with nothing installed' &&
             missing=\$(ldd /out/ProxyBridge /out/libproxybridge.so 2>&1 | grep 'not found' || true) &&
-            if [ -n \"\$missing\" ]; then echo \"missing: \$missing\"; exit 1; fi && echo 'CLI and library: all libraries resolve' &&
-            $2 >/dev/null 2>&1 &&
-            missing=\$(LD_LIBRARY_PATH=/out ldd /out/ProxyBridgeGUI 2>&1 | grep 'not found' || true) &&
-            if [ -n \"\$missing\" ]; then echo \"missing: \$missing\"; exit 1; fi && echo 'GUI: all libraries resolve with GTK3'"
+            if [ -n \"\$missing\" ]; then echo \"missing: \$missing\"; exit 1; fi && echo 'CLI and library: all libraries resolve'"
           echo "::endgroup::"
         }
-        run_in ubuntu:22.04 "apt-get update && apt-get install -y libgtk-3-0"
-        run_in debian:12 "apt-get update && apt-get install -y libgtk-3-0"
-        run_in fedora:40 "dnf install -y gtk3"
+        run_cli_in ubuntu:22.04
+        run_cli_in debian:12
+        run_cli_in fedora:40
+        echo "::group::ubuntu:24.04 (Tauri v2 GUI)"
+        docker run --rm -v "$out:/out:ro" ubuntu:24.04 sh -c "
+          apt-get update >/dev/null 2>&1 &&
+          DEBIAN_FRONTEND=noninteractive apt-get install -y libgtk-3-0t64 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 >/dev/null 2>&1 &&
+          missing=\$(ldd /out/ProxyBridgeGUI 2>&1 | grep 'not found' || true) &&
+          if [ -n \"\$missing\" ]; then echo \"missing: \$missing\"; exit 1; fi && echo 'GUI: all libraries resolve with WebKit2GTK 4.1'"
+        echo "::endgroup::"
       shell: bash
 
     - name: Release archive installs with the official setup.sh (files, not the service)
@@ -252,15 +256,15 @@ jobs:
 
     - name: Verify the build left the source tree clean
       run: |
-        # build.sh compiles in a temp directory: no untracked or ignored file may appear outside Linux/output/
+        # build.sh compiles C in a temp dir and Cargo writes into desktop-tauri/target & Cargo.lock
         status="$(git status --porcelain --ignored)"
-        dirty="$(grep -E '^(\?\?|!!)' <<<"$status" | grep -v 'Linux/output' || true)"
+        dirty="$(grep -E '^(\?\?|!!)' <<<"$status" | grep -vE '(Linux/output|desktop-tauri/target|desktop-tauri/Cargo\.lock)' || true)"
         if [ -n "$dirty" ]; then
-          echo "✗ build left files outside Linux/output:"
+          echo "✗ build left unexpected files:"
           echo "$dirty"
           exit 1
         fi
-        echo "✓ source tree clean (only Linux/output/ was written)"
+        echo "✓ source tree clean (only Linux/output/ and desktop-tauri build artifacts were written)"
       shell: bash
 
     - name: End-to-end tests with the real kernel datapath (best effort)

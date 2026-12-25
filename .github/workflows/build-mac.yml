@@ -24,7 +24,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     permissions:
       contents: read
       actions: read
@@ -37,13 +37,41 @@ jobs:
       uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
       with:
         xcode-version: latest-stable
+
+    - name: Check signing secrets
+      id: signing
+      env:
+        HAS_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
+      run: |
+        if [ "$HAS_CERT" = "true" ]; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          echo "No Apple signing secrets configured; running unsigned universal build."
+        fi
     
     - name: Create xcconfig files
+      if: steps.signing.outputs.enabled == 'true'
       run: |
         echo "${{ secrets.MACOS_APP_XCCONFIG }}" > MacOS/ProxyBridge/Signing-Config-app.xcconfig
         echo "${{ secrets.MACOS_EXT_XCCONFIG }}" > MacOS/ProxyBridge/Signing-Config-ext.xcconfig
 
+    - name: Prepare unsigned xcconfig files
+      if: steps.signing.outputs.enabled != 'true'
+      run: |
+        cat <<'EOF' > MacOS/ProxyBridge/Signing-Config-app.xcconfig
+        PRODUCT_NAME = ProxyBridge
+        PRODUCT_BUNDLE_IDENTIFIER = com.interceptsuite.ProxyBridge
+        PRODUCT_MODULE_NAME = ProxyBridge
+        EOF
+        cat <<'EOF' > MacOS/ProxyBridge/Signing-Config-ext.xcconfig
+        PRODUCT_NAME = com.interceptsuite.ProxyBridge.extension
+        PRODUCT_BUNDLE_IDENTIFIER = com.interceptsuite.ProxyBridge.extension
+        PRODUCT_MODULE_NAME = ProxyBridgeExtension
+        EOF
+
     - name: Install Provisioning Profiles
+      if: steps.signing.outputs.enabled == 'true'
       run: |
         mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
 
@@ -60,6 +88,7 @@ jobs:
         echo "Installed ext profile: ${EXT_UUID}"
 
     - name: Import Certificate
+      if: steps.signing.outputs.enabled == 'true'
       run: |
         # Decode certificate
         echo "${{ secrets.MACOS_CERTIFICATE }}" | base64 --decode > /tmp/certificate.p12
@@ -96,6 +125,7 @@ jobs:
         security find-identity -v -p codesigning build.keychain
 
     - name: Build Universal Binary
+      if: steps.signing.outputs.enabled == 'true'
       run: |
         cd MacOS/ProxyBridge
         xcodebuild \
@@ -108,16 +138,42 @@ jobs:
           OTHER_CODE_SIGN_FLAGS="--keychain build.keychain --timestamp" \
           clean build
 
+    - name: Build Unsigned Universal Binary
+      if: steps.signing.outputs.enabled != 'true'
+      run: |
+        cd MacOS/ProxyBridge
+        xcodebuild \
+          -project ProxyBridge.xcodeproj \
+          -scheme ProxyBridge \
+          -configuration Release \
+          -derivedDataPath build/DerivedData \
+          ARCHS="arm64 x86_64" \
+          ONLY_ACTIVE_ARCH=NO \
+          CODE_SIGNING_ALLOWED=NO \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGN_IDENTITY="" \
+          PROVISIONING_PROFILE_SPECIFIER="" \
+          DEVELOPMENT_TEAM="" \
+          clean build
+
     - name: Verify Build
       run: |
         cd MacOS/ProxyBridge
         ls -la build/DerivedData/Build/Products/Release/
-        file build/DerivedData/Build/Products/Release/ProxyBridge.app/Contents/MacOS/ProxyBridge
-        lipo -archs build/DerivedData/Build/Products/Release/ProxyBridge.app/Contents/MacOS/ProxyBridge
-        # Verify code signature
-        codesign -dv --verbose=4 build/DerivedData/Build/Products/Release/ProxyBridge.app
+        BIN="build/DerivedData/Build/Products/Release/ProxyBridge.app/Contents/MacOS/ProxyBridge"
+        file "$BIN"
+        ARCHS="$(lipo -archs "$BIN")"
+        echo "Architectures: $ARCHS"
+        if [[ "$ARCHS" != *"arm64"* || "$ARCHS" != *"x86_64"* ]]; then
+          echo "::error::Binary is not universal ($ARCHS)"
+          exit 1
+        fi
+        if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
+          codesign -dv --verbose=4 build/DerivedData/Build/Products/Release/ProxyBridge.app
+        fi
 
     - name: Notarize App
+      if: steps.signing.outputs.enabled == 'true'
       run: |
         APP_PATH="MacOS/ProxyBridge/build/DerivedData/Build/Products/Release/ProxyBridge.app"
 
@@ -159,6 +215,7 @@ jobs:
         spctl -a -vvv -t install "$APP_PATH"
 
     - name: Build PKG Installer
+      if: steps.signing.outputs.enabled == 'true'
       env:
         PKG_ENV_CONTENT: ${{ secrets.PKG_ENV }}
       run: |
@@ -219,6 +276,7 @@ jobs:
         echo "PKG signed, notarized and stapled successfully"
 
     - name: Upload PKG Artifact
+      if: steps.signing.outputs.enabled == 'true'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: ProxyBridge-macOS-Installer
