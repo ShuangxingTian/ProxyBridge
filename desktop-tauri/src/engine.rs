@@ -39,6 +39,20 @@ impl EngineClient {
         #[cfg(not(any(windows, target_os = "linux")))] { "Desktop" }
     }
 
+    pub fn is_connected(&self) -> bool {
+        #[cfg(windows)]
+        { return self.inner.is_connected(); }
+        #[cfg(not(windows))]
+        { true }
+    }
+
+    pub fn start(&self) -> bool {
+        #[cfg(windows)]
+        { return self.inner.start(); }
+        #[cfg(not(windows))]
+        { true }
+    }
+
     pub fn set_enabled(&self, enabled: bool) {
         #[cfg(any(windows, target_os = "linux"))]
         self.inner.set_enabled(enabled);

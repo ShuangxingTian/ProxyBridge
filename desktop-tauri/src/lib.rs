@@ -411,17 +411,26 @@ pub fn run() {
             });
 
             let engine = EngineClient::connect(on_conn, on_log);
+            let connected = engine.is_connected();
             let app_state = Arc::new(AppState {
                 store,
                 engine,
                 settings: Mutex::new(settings),
                 active: Mutex::new(active),
-                engine_enabled: Mutex::new(true),
+                engine_enabled: Mutex::new(connected),
                 connections,
                 activity_logs,
                 health_cache: Mutex::new(HashMap::new()),
             });
             sync_active_to_engine(&app_state);
+            if connected {
+                let started = app_state.engine.start();
+                if !started {
+                    if let Ok(mut e) = app_state.engine_enabled.lock() {
+                        *e = false;
+                    }
+                }
+            }
             app.manage(app_state.clone());
 
             // System Tray Icon & Quick Control Menu
