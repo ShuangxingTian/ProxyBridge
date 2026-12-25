@@ -179,15 +179,18 @@ if ($runStatic) {
     $proto = Read-Text 'src\service\pb_proto.h'
     Check ([int][regex]::Match($proto, 'PB_PROTO_VERSION\s+(\d+)').Groups[1].Value -ge 5) 'service protocol version is at least 5'
 
-    # 3b. the string enum and the EN/ZH table in loc.h list the same names in the same order (a shifted table shows the
-    #     wrong text everywhere after the mistake)
-    $loc = Read-Text 'gui\loc\loc.h'
-    $enumBody = [regex]::Match($loc, 'enum\s*\{(.*?)\bS_COUNT\b', 'Singleline').Groups[1].Value
-    $enumNames = [regex]::Matches($enumBody, '\bS_[A-Z0-9_]+\b') | ForEach-Object { $_.Value }
-    $tableNames = [regex]::Matches($loc, '/\*\s*(S_[A-Z0-9_]+)\s*\*/\s*\{') | ForEach-Object { $_.Groups[1].Value }
-    Check ($enumNames.Count -gt 100 -and $enumNames.Count -eq $tableNames.Count) 'loc.h: the string enum and the translation table have the same number of entries'
-    $badAt = -1; for ($i = 0; $i -lt [Math]::Min($enumNames.Count, $tableNames.Count); $i++) { if ($enumNames[$i] -ne $tableNames[$i]) { $badAt = $i; break } }
-    Check ($badAt -lt 0) ("loc.h: the translation table is in the same order as the enum" + $(if ($badAt -ge 0) { " (first difference: enum " + $enumNames[$badAt] + " vs table " + $tableNames[$badAt] + ")" } else { "" }))
+    # 3b. unified web UI i18n parity (replaced legacy Windows\gui\loc\loc.h)
+    $enPath = Join-Path $RepoRoot 'ui\src\i18n\en.js'
+    $zhPath = Join-Path $RepoRoot 'ui\src\i18n\zh-CN.js'
+    $i18nExists = (Test-Path $enPath) -and (Test-Path $zhPath)
+    Check $i18nExists 'unified UI i18n files exist (en.js and zh-CN.js)'
+    if ($i18nExists) {
+        $enKeys = @([regex]::Matches([IO.File]::ReadAllText($enPath), "['""]([a-zA-Z0-9_.-]+)['""]\s*:") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $zhKeys = @([regex]::Matches([IO.File]::ReadAllText($zhPath), "['""]([a-zA-Z0-9_.-]+)['""]\s*:") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        Check ($enKeys.Count -gt 100 -and $enKeys.Count -eq $zhKeys.Count) "unified UI i18n: en.js ($($enKeys.Count)) and zh-CN.js ($($zhKeys.Count)) have the same number of keys"
+        $diff = Compare-Object -ReferenceObject $enKeys -DifferenceObject $zhKeys
+        Check (-not $diff) 'unified UI i18n: en.js and zh-CN.js define the exact same keys'
+    }
 
     # 4. wiring: every test source is run by this script, and the workflow runs this script
     $self = [IO.File]::ReadAllText($PSCommandPath)
