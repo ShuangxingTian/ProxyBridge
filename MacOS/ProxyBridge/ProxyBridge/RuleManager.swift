@@ -62,7 +62,8 @@ struct RuleManager {
             return
         }
         
-        try? session.sendProviderMessage(data) { response in
+        do {
+            try session.sendProviderMessage(data) { response in
             guard let responseData = response,
                   let result = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
                   let status = result["status"] as? String else {
@@ -71,7 +72,8 @@ struct RuleManager {
             }
             
             completion(status == "ok", result)
-        }
+            }
+        } catch { completion(false, nil) }
     }
     
     static func resyncRules(
@@ -116,6 +118,7 @@ struct RuleManager {
         session: NETunnelProviderSession,
         rules savedRules: [[String: Any]],
         defaultAction: String,
+        configs: [[String: Any]]? = nil,
         completion: @escaping (Bool, Int) -> Void
     ) {
         let rules = DefaultProxy.resolve(savedRules, to: defaultAction)
@@ -131,53 +134,15 @@ struct RuleManager {
             ]
         }
 
-        sendMessage(session: session, action: "setRules", params: ["rules": payload]) { success, result in
-            if success {
-                let count = result?["count"] as? Int ?? payload.count
-                DispatchQueue.main.async { completion(true, count) }
-                return
-            }
-            // an extension that predates setRules answers nothing, fall back to
-            // clear + add one by one (leaves a short gap while it runs)
-            clearRules(session: session) { _, _ in
-                guard !rules.isEmpty else {
-                    DispatchQueue.main.async { completion(true, 0) }
-                    return
-                }
-                addRulesInOrder(session: session, rules: rules, index: 0, added: 0, completion: completion)
-            }
+        var params: [String: Any] = ["rules": payload]
+        if let configs { params["configs"] = configs }
+        sendMessage(session: session, action: configs == nil ? "setRules" : "replaceRouting",
+                    params: params) { success, result in
+            let count = result?["count"] as? Int ?? -1
+            let complete = success && count == payload.count && (result?["skipped"] as? Int ?? 0) == 0
+            DispatchQueue.main.async { completion(complete, max(count, 0)) }
         }
     }
 
-    private static func addRulesInOrder(
-        session: NETunnelProviderSession,
-        rules: [[String: Any]],
-        index: Int,
-        added: Int,
-        completion: @escaping (Bool, Int) -> Void
-    ) {
-        guard index < rules.count else {
-            DispatchQueue.main.async { completion(true, added) }
-            return
-        }
-        let rule = rules[index]
-        addRule(
-            session: session,
-            processNames: rule["processNames"] as? String ?? "",
-            targetHosts: rule["targetHosts"] as? String ?? "",
-            targetPorts: rule["targetPorts"] as? String ?? "",
-            protocol: rule["protocol"] as? String ?? "BOTH",
-            action: rule["action"] as? String ?? "DIRECT",
-            enabled: rule["enabled"] as? Bool ?? true,
-            includeLocalhost: rule["includeLocalhost"] as? Bool ?? false
-        ) { success, _, _ in
-            addRulesInOrder(
-                session: session,
-                rules: rules,
-                index: index + 1,
-                added: added + (success ? 1 : 0),
-                completion: completion
-            )
-        }
-    }
+
 }

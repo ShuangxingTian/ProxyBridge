@@ -275,6 +275,9 @@ export function createMockBridge() {
       return {
         version: '3.2.0',
         platform: 'macOS (Mock Preview)',
+        engineStatus: engineEnabled ? 'running' : 'stopped',
+        engineConnected: true,
+        engineError: null,
         engineEnabled,
         activeProfile,
         profiles: Object.keys(MOCK_PROFILES),
@@ -288,9 +291,19 @@ export function createMockBridge() {
         exitIpCheckEnabled,
         exitIpEndpoint,
         runAtStartup,
+        runAtStartupSupported: true,
         closeToTray,
+        storageNotices: [],
         connections: initialConnections,
         activityLogs,
+      };
+    },
+    async refreshEngineStatus() {
+      return {
+        engineStatus: engineEnabled ? 'running' : 'stopped',
+        engineConnected: true,
+        engineError: null,
+        engineEnabled,
       };
     },
     async setEngineEnabled(enabled) {
@@ -303,7 +316,12 @@ export function createMockBridge() {
       };
       activityLogs.push(entry);
       emit('activity', entry);
-      return { engineEnabled };
+      return {
+        engineStatus: engineEnabled ? 'running' : 'stopped',
+        engineConnected: true,
+        engineError: null,
+        engineEnabled,
+      };
     },
     async updateSetting(key, value) {
       const p = current();

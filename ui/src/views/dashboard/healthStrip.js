@@ -5,6 +5,36 @@ import { esc, isHostnamePattern, proxyDisplayName } from '../../utils.js';
 
 export function buildHealthIssues() {
   const issues = [];
+  const status = store.engineStatus || (store.engineEnabled ? 'running' : 'stopped');
+  if (status === 'disconnected') {
+    issues.push({
+      id: 'engine_disconnected',
+      action: 'retry-engine',
+      text: t('dash.engineDisconnected', { error: store.engineError || 'IPC unavailable' }),
+      btnLabel: t('dash.engineRetry'),
+    });
+  } else if (status === 'failed') {
+    issues.push({
+      id: 'engine_failed',
+      action: 'retry-engine',
+      text: t('dash.engineFailed', { error: store.engineError || 'Unknown error' }),
+      btnLabel: t('dash.engineRetry'),
+    });
+  }
+
+  if (Array.isArray(store.storageNotices)) {
+    for (let i = 0; i < store.storageNotices.length; i++) {
+      const n = store.storageNotices[i];
+      if (!n || !n.message) continue;
+      issues.push({
+        id: `storage_${i}`,
+        action: 'fix-activity',
+        text: n.backupPath ? `${n.message} (${n.backupPath})` : n.message,
+        btnLabel: t('overview.viewLogs'),
+      });
+    }
+  }
+
   const dnsRuleCount = store.rules.filter((r) => r.enabled && isHostnamePattern(r.targetHosts)).length;
   if (!store.dnsEnabled && dnsRuleCount > 0) {
     issues.push({

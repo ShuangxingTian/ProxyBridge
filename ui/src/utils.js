@@ -51,6 +51,99 @@ export function wildcardMatch(text, pattern) {
   }
 }
 
+function parseIpv4Bytes(text) {
+  const parts = String(text || '').trim().split('.');
+  if (parts.length !== 4) return null;
+  const out = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (n < 0 || n > 255) return null;
+    out.push(n);
+  }
+  return out;
+}
+
+function parseIpv6Bytes(text) {
+  const raw = String(text || '').trim().toLowerCase();
+  if (!raw.includes(':')) return null;
+  const halves = raw.split('::');
+  if (halves.length > 2) return null;
+  const parseGroupList = (s) => {
+    if (!s) return [];
+    const tokens = s.split(':');
+    const out = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.includes('.')) {
+        if (i !== tokens.length - 1) return null;
+        const v4 = parseIpv4Bytes(tok);
+        if (!v4) return null;
+        out.push((v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(tok)) return null;
+        out.push(parseInt(tok, 16));
+      }
+    }
+    return out;
+  };
+  const left = parseGroupList(halves[0]);
+  const right = halves.length === 2 ? parseGroupList(halves[1]) : [];
+  if (!left || !right) return null;
+  if (halves.length === 1 && left.length !== 8) return null;
+  if (halves.length === 2 && left.length + right.length >= 8) return null;
+  const missing = halves.length === 2 ? 8 - left.length - right.length : 0;
+  const groups = [...left, ...new Array(missing).fill(0), ...right];
+  const bytes = [];
+  for (const g of groups) {
+    bytes.push((g >> 8) & 0xff, g & 0xff);
+  }
+  return bytes;
+}
+
+function parseIpBytes(text) {
+  return parseIpv4Bytes(text) || parseIpv6Bytes(text);
+}
+
+function prefixEqual(a, b, bits) {
+  if (!a || !b || a.length !== b.length) return false;
+  if (!Number.isInteger(bits) || bits < 0 || bits > a.length * 8) return false;
+  const whole = Math.floor(bits / 8);
+  for (let i = 0; i < whole; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  const rest = bits % 8;
+  if (rest === 0) return true;
+  const mask = (0xff << (8 - rest)) & 0xff;
+  return (a[whole] & mask) === (b[whole] & mask);
+}
+
+export function matchHostPattern(value, pattern) {
+  const pat = String(pattern || '').trim();
+  if (!pat || pat === '*') return true;
+  const val = String(value || '').trim();
+  if (pat.includes('/')) {
+    const slash = pat.indexOf('/');
+    const netStr = pat.slice(0, slash);
+    const bitsStr = pat.slice(slash + 1);
+    if (!/^\d+$/.test(bitsStr)) return false;
+    const netBytes = parseIpBytes(netStr);
+    const valBytes = parseIpBytes(val);
+    if (!netBytes || !valBytes) return false;
+    return prefixEqual(valBytes, netBytes, Number(bitsStr));
+  }
+  const patIp = parseIpBytes(pat);
+  if (patIp) {
+    const valIp = parseIpBytes(val);
+    if (!valIp || valIp.length !== patIp.length) return false;
+    return prefixEqual(valIp, patIp, patIp.length * 8);
+  }
+  if (pat.startsWith('*.') && val.toLowerCase() === pat.slice(2).toLowerCase()) {
+    return true;
+  }
+  return wildcardMatch(val, pat);
+}
+
 export function matchPatternList(value, listStr) {
   if (!listStr || listStr.trim() === '' || listStr.trim() === '*') return true;
   const parts = listStr.split(/[;,]/).map((s) => s.trim()).filter(Boolean);
@@ -59,9 +152,9 @@ export function matchPatternList(value, listStr) {
     if (pat.includes('-') && /^\d+\s*-\s*\d+$/.test(pat)) {
       const [lo, hi] = pat.split('-').map((n) => parseInt(n.trim(), 10));
       const num = parseInt(value, 10);
-      return !Number.isNaN(num) && num >= lo && num <= hi;
+      return !Number.isNaN(num) && lo <= hi && num >= lo && num <= hi;
     }
-    return wildcardMatch(String(value || ''), pat);
+    return matchHostPattern(String(value || ''), pat);
   });
 }
 
@@ -79,10 +172,8 @@ export function evaluateRuleMatch(rules, proxies, defaultProxyId, sample) {
     const protoOk = r.protocol === 'BOTH' || r.protocol.toUpperCase() === protocol.toUpperCase();
     if (!protoOk) continue;
     if (!matchPatternList(process, r.processNames)) continue;
-    if (protocol.toUpperCase() !== 'UDP') {
-      if (!matchPatternList(host, r.targetHosts)) continue;
-      if (!matchPatternList(String(port), r.targetPorts)) continue;
-    }
+    if (!matchPatternList(host, r.targetHosts)) continue;
+    if (!matchPatternList(String(port), r.targetPorts)) continue;
     const route = resolveActionLabel(r.action, proxies, defaultProxyId);
     return { matched: true, index: i, rule: r, route };
   }

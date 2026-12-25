@@ -1,0 +1,72 @@
+{
+  "description": "Shared cross-platform rule matching, proxy chain validation, and fallback policy test cases.",
+  "matchCases": [
+    { "id": "domain_exact", "category": "domain", "pattern": "example.com", "ip": "93.184.216.34", "domains": ["example.com"], "ports": "*", "port": 443, "proto": "TCP", "expect": true },
+    { "id": "domain_case_insensitive", "category": "domain", "pattern": "GitHub.COM", "ip": "140.82.121.4", "domains": ["github.com"], "ports": "*", "port": 443, "proto": "TCP", "expect": true },
+    { "id": "domain_exact_miss_subdomain", "category": "domain", "pattern": "github.com", "ip": "140.82.121.4", "domains": ["api.github.com"], "ports": "*", "port": 443, "proto": "TCP", "expect": false },
+    { "id": "domain_wildcard_sub", "category": "wildcard", "pattern": "*.github.com", "ip": "140.82.121.4", "domains": ["api.github.com"], "ports": "*", "port": 443, "proto": "TCP", "expect": true },
+    { "id": "domain_wildcard_lookalike", "category": "wildcard", "pattern": "*.github.com", "ip": "1.2.3.4", "domains": ["evilgithub.com"], "ports": "*", "port": 443, "proto": "TCP", "expect": false },
+    { "id": "domain_wildcard_apex", "category": "wildcard", "pattern": "*.github.com", "ip": "140.82.121.4", "domains": ["github.com"], "ports": "*", "port": 443, "proto": "TCP", "expect": true, "linuxExpect": false },
+    { "id": "domain_wildcard_middle", "category": "wildcard", "pattern": "*google*", "ip": "142.250.1.1", "domains": ["www.google.co.uk"], "ports": "*", "port": 443, "proto": "TCP", "expect": true },
+    { "id": "ipv4_exact_hit", "category": "ipv4", "pattern": "10.0.0.5", "ip": "10.0.0.5", "domains": [], "ports": "*", "port": 80, "proto": "TCP", "expect": true },
+    { "id": "ipv4_exact_miss", "category": "ipv4", "pattern": "10.0.0.5", "ip": "10.0.0.6", "domains": [], "ports": "*", "port": 80, "proto": "TCP", "expect": false },
+    { "id": "ipv4_wildcard_octet", "category": "ipv4", "pattern": "192.168.1.*", "ip": "192.168.1.42", "domains": [], "ports": "*", "port": 80, "proto": "TCP", "expect": true, "androidSkip": true },
+    { "id": "ipv4_cidr_8_hit", "category": "cidr", "pattern": "10.0.0.0/8", "ip": "10.9.8.7", "domains": [], "ports": "*", "port": 80, "proto": "TCP", "expect": true },
+    { "id": "ipv4_cidr_8_miss", "category": "cidr", "pattern": "10.0.0.0/8", "ip": "11.0.0.1", "domains": [], "ports": "*", "port": 80, "proto": "TCP", "expect": false },
+    { "id": "ipv4_cidr_25_hit", "category": "cidr", "pattern": "192.168.1.128/25", "ip": "192.168.1.200", "domains": [], "ports": "*", "port": 443, "proto": "TCP", "expect": true },
+    { "id": "ipv4_cidr_25_miss", "category": "cidr", "pattern": "192.168.1.128/25", "ip": "192.168.1.127", "domains": [], "ports": "*", "port": 443, "proto": "TCP", "expect": false },
+    { "id": "ipv4_cidr_invalid_prefix", "category": "cidr", "pattern": "10.0.0.0/33", "ip": "10.0.0.1", "domains": [], "ports": "*", "port": 80, "proto": "TCP", "expect": false, "linuxRejectParse": true },
+    { "id": "ipv6_exact_expanded", "category": "ipv6", "pattern": "::1", "ip": "0:0:0:0:0:0:0:1", "domains": [], "ports": "*", "port": 443, "proto": "TCP", "expect": true },
+    { "id": "ipv6_cidr_hit", "category": "ipv6", "pattern": "2001:db8::/32", "ip": "2001:db8:abcd::1", "domains": [], "ports": "*", "port": 443, "proto": "TCP", "expect": true },
+    { "id": "ipv6_cidr_miss", "category": "ipv6", "pattern": "2001:db8::/32", "ip": "2001:db9::1", "domains": [], "ports": "*", "port": 443, "proto": "TCP", "expect": false },
+    { "id": "ipv4_does_not_match_ipv6", "category": "ipv6", "pattern": "10.0.0.0/8", "ip": "2001:db8::1", "domains": [], "ports": "*", "port": 80, "proto": "TCP", "expect": false },
+    { "id": "port_list_hit", "category": "port", "pattern": "*", "ip": "1.1.1.1", "domains": [], "ports": "80; 443", "port": 443, "proto": "TCP", "expect": true },
+    { "id": "port_list_miss", "category": "port", "pattern": "*", "ip": "1.1.1.1", "domains": [], "ports": "80; 443", "port": 8080, "proto": "TCP", "expect": false },
+    { "id": "port_range_hit", "category": "port", "pattern": "*", "ip": "1.1.1.1", "domains": [], "ports": "8000-8100", "port": 8050, "proto": "TCP", "expect": true },
+    { "id": "port_range_miss", "category": "port", "pattern": "*", "ip": "1.1.1.1", "domains": [], "ports": "8000-8100", "port": 8101, "proto": "TCP", "expect": false },
+    { "id": "port_reversed_miss", "category": "port", "pattern": "*", "ip": "1.1.1.1", "domains": [], "ports": "9000-8000", "port": 8500, "proto": "TCP", "expect": false, "linuxRejectParse": true }
+  ],
+  "priorityCases": [
+    {
+      "id": "first_match_wins",
+      "rules": [
+        { "hosts": "10.0.0.0/8", "ports": "*", "proto": "BOTH", "action": "DIRECT", "enabled": true },
+        { "hosts": "*", "ports": "*", "proto": "BOTH", "action": "BLOCK", "enabled": true }
+      ],
+      "sample": { "ip": "10.1.2.3", "domains": [], "port": 443, "proto": "TCP" },
+      "expectRule": 1, "expectAction": "DIRECT"
+    },
+    {
+      "id": "disabled_rule_skipped",
+      "rules": [
+        { "hosts": "*", "ports": "*", "proto": "BOTH", "action": "BLOCK", "enabled": false },
+        { "hosts": "*", "ports": "443", "proto": "TCP", "action": "DIRECT", "enabled": true }
+      ],
+      "sample": { "ip": "1.2.3.4", "domains": [], "port": 443, "proto": "TCP" },
+      "expectRule": 2, "expectAction": "DIRECT"
+    },
+    {
+      "id": "protocol_mismatch_skips_rule",
+      "rules": [
+        { "hosts": "*", "ports": "*", "proto": "TCP", "action": "BLOCK", "enabled": true },
+        { "hosts": "*", "ports": "*", "proto": "UDP", "action": "DIRECT", "enabled": true }
+      ],
+      "sample": { "ip": "1.2.3.4", "domains": [], "port": 53, "proto": "UDP" },
+      "expectRule": 2, "expectAction": "DIRECT"
+    }
+  ],
+  "chainValidationCases": [
+    { "id": "valid_two_hop", "proxies": ["p1", "p2"], "hops": ["p1", "p2"], "expectValid": true },
+    { "id": "missing_hop", "proxies": ["p1"], "hops": ["p1", "missing"], "expectValid": false },
+    { "id": "too_few_hops", "proxies": ["p1"], "hops": ["p1"], "expectValid": false },
+    { "id": "nested_chain", "proxies": ["p1", "p2", "chain1"], "hops": ["chain1", "p2"], "expectValid": false }
+  ],
+  "fallbackCases": [
+    { "id": "missing_proxy_default_block", "fallbackPolicy": "block", "ruleAction": "PROXY", "proxyId": "missing", "proxies": ["socks1"], "proto": "TCP", "expectRoute": "BLOCK" },
+    { "id": "missing_proxy_opt_in_direct", "fallbackPolicy": "direct", "ruleAction": "PROXY", "proxyId": "missing", "proxies": ["socks1"], "proto": "TCP", "expectRoute": "DIRECT" },
+    { "id": "empty_proxies_default_block", "fallbackPolicy": "block", "ruleAction": "PROXY", "proxyId": null, "proxies": [], "proto": "TCP", "expectRoute": "BLOCK" },
+    { "id": "http_udp_default_block", "fallbackPolicy": "block", "ruleAction": "PROXY", "proxyId": "http1", "proxies": ["http1"], "proto": "UDP", "expectRoute": "BLOCK" },
+    { "id": "http_udp_opt_in_direct", "fallbackPolicy": "direct", "ruleAction": "PROXY", "proxyId": "http1", "proxies": ["http1"], "proto": "UDP", "expectRoute": "DIRECT" },
+    { "id": "explicit_direct_always_direct", "fallbackPolicy": "block", "ruleAction": "DIRECT", "proxyId": null, "proxies": [], "proto": "UDP", "expectRoute": "DIRECT" }
+  ]
+}

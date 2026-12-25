@@ -20,12 +20,52 @@ import { mountSettings, updateSettings } from './views/settings.js';
 
 const bridge = createBridge();
 
+function extractErrorMessage(err) {
+  if (!err) return 'Unknown error';
+  if (typeof err === 'string') return err;
+  return err.message || String(err);
+}
+
+function isErrorPayload(res) {
+  return Boolean(res && typeof res === 'object' && res.ok === false);
+}
+
+function applyEnginePatch(res) {
+  if (!res || typeof res !== 'object') return;
+  if ('engineEnabled' in res) store.engineEnabled = Boolean(res.engineEnabled);
+  if ('engineConnected' in res) store.engineConnected = Boolean(res.engineConnected);
+  if ('engineError' in res) store.engineError = res.engineError ?? null;
+  if ('engineStatus' in res && res.engineStatus) {
+    store.engineStatus = res.engineStatus;
+  } else if ('engineEnabled' in res) {
+    store.engineStatus = res.engineEnabled ? 'running' : 'stopped';
+  }
+}
+
+function applyProfileState(res) {
+  if (!res || typeof res !== 'object') return;
+  Object.assign(store, res);
+  if (!('engineStatus' in res) && 'engineEnabled' in res) {
+    store.engineStatus = res.engineEnabled ? 'running' : 'stopped';
+  }
+  if (!('engineConnected' in res)) {
+    store.engineConnected = true;
+  }
+  if (!('runAtStartupSupported' in res)) {
+    store.runAtStartupSupported = true;
+  }
+}
+
 function showUndoToast(message, onUndo) {
   showToast(message, {
     actionLabel: t('common.undo'),
     onAction: async () => {
-      await onUndo();
-      showToast(t('toast.restored'));
+      try {
+        await onUndo();
+        showToast(t('toast.restored'));
+      } catch (err) {
+        showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+      }
       store.notify('all');
     },
   });
@@ -85,15 +125,60 @@ const actions = {
   },
 
   async toggleEngine() {
+    const prevStatus = store.engineStatus;
+    const prevEnabled = store.engineEnabled;
+    const prevError = store.engineError;
     const next = !store.engineEnabled;
-    await bridge.setEngineEnabled(next);
-    store.engineEnabled = next;
+    if (next) {
+      store.engineStatus = 'starting';
+      store.notify('all');
+    }
+    try {
+      const res = await bridge.setEngineEnabled(next);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      applyEnginePatch(res);
+    } catch (err) {
+      const message = extractErrorMessage(err);
+      store.engineStatus = prevStatus === 'starting' ? 'failed' : (store.engineConnected === false ? 'disconnected' : 'failed');
+      store.engineEnabled = prevEnabled;
+      store.engineError = message || prevError;
+      showToast(t('toast.actionFailed', { error: message }));
+    }
+    store.notify('all');
+  },
+
+  async refreshEngineStatus(reconnect = false) {
+    if (!bridge.refreshEngineStatus) return;
+    if (reconnect) {
+      store.engineStatus = 'starting';
+      store.notify('all');
+    }
+    try {
+      const res = await bridge.refreshEngineStatus(reconnect);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      applyProfileState(res);
+      applyEnginePatch(res);
+    } catch (err) {
+      const message = extractErrorMessage(err);
+      store.engineStatus = 'disconnected';
+      store.engineConnected = false;
+      store.engineEnabled = false;
+      store.engineError = message;
+      showToast(t('toast.actionFailed', { error: message }));
+    }
     store.notify('all');
   },
 
   async updateSetting(key, value) {
-    await bridge.updateSetting(key, value);
-    store[key] = value;
+    const prev = store[key];
+    try {
+      const res = await bridge.updateSetting(key, value);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store[key] = value;
+    } catch (err) {
+      store[key] = prev;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
@@ -123,28 +208,46 @@ const actions = {
   openProfilePopover(rect) { openProfilePopover(rect, actions); },
 
   async switchProfile(name) {
-    const res = await bridge.switchProfile(name);
-    if (!res) return;
-    Object.assign(store, res);
-    store.selectedRuleIds.clear();
-    store.inspector = null;
-    showToast(t('toast.profileSwitched', { name }));
+    try {
+      const res = await bridge.switchProfile(name);
+      if (!res || isErrorPayload(res)) {
+        throw new Error(res?.error || `Failed to switch profile to ${name}`);
+      }
+      applyProfileState(res);
+      store.selectedRuleIds.clear();
+      store.inspector = null;
+      showToast(t('toast.profileSwitched', { name }));
+    } catch (err) {
+      showToast(t('toast.actionFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async createProfile(name, duplicateFrom = null) {
-    const res = await bridge.createProfile(name, duplicateFrom);
-    if (!res) return;
-    Object.assign(store, res);
-    store.selectedRuleIds.clear();
+    try {
+      const res = await bridge.createProfile(name, duplicateFrom);
+      if (!res || isErrorPayload(res)) {
+        throw new Error(res?.error || `Failed to create profile ${name}`);
+      }
+      applyProfileState(res);
+      store.selectedRuleIds.clear();
+    } catch (err) {
+      showToast(t('toast.actionFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async deleteProfile(name) {
-    const res = await bridge.deleteProfile(name);
-    if (!res) return;
-    Object.assign(store, res);
-    store.selectedRuleIds.clear();
+    try {
+      const res = await bridge.deleteProfile(name);
+      if (!res || isErrorPayload(res)) {
+        throw new Error(res?.error || `Failed to delete profile ${name}`);
+      }
+      applyProfileState(res);
+      store.selectedRuleIds.clear();
+    } catch (err) {
+      showToast(t('toast.actionFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
@@ -211,8 +314,15 @@ const actions = {
   },
 
   async updateLogFilters(filters) {
-    store.logFilters = filters;
-    await bridge.saveLogFilters(filters);
+    const prev = store.logFilters;
+    try {
+      const res = await bridge.saveLogFilters(filters);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.logFilters = filters;
+    } catch (err) {
+      store.logFilters = prev;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
@@ -228,9 +338,17 @@ const actions = {
       enabled: true,
       includeLocalhost: false,
     };
-    store.rules = [newRule, ...store.rules];
-    await bridge.saveRules(store.rules);
-    showToast(t('toast.ruleCreated', { name: newRule.name }));
+    const prevRules = store.rules;
+    const nextRules = [newRule, ...prevRules];
+    try {
+      const res = await bridge.saveRules(nextRules);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = nextRules;
+      showToast(t('toast.ruleCreated', { name: newRule.name }));
+    } catch (err) {
+      store.rules = prevRules;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
@@ -262,62 +380,110 @@ const actions = {
   },
 
   async saveRule(rule) {
-    const idx = store.rules.findIndex((r) => r.id === rule.id);
-    if (idx >= 0) store.rules[idx] = rule;
-    else store.rules = [...store.rules, rule];
-    await bridge.saveRules(store.rules);
-    store.inspector = null;
-    showToast(t('toast.ruleSaved'));
+    const prevRules = [...store.rules];
+    const nextRules = [...store.rules];
+    const idx = nextRules.findIndex((r) => r.id === rule.id);
+    if (idx >= 0) nextRules[idx] = rule;
+    else nextRules.push(rule);
+    try {
+      const res = await bridge.saveRules(nextRules);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = nextRules;
+      store.inspector = null;
+      showToast(t('toast.ruleSaved'));
+    } catch (err) {
+      store.rules = prevRules;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async toggleRule(id) {
-    store.rules = store.rules.map((r) => r.id === id ? { ...r, enabled: !r.enabled } : r);
-    await bridge.saveRules(store.rules);
+    const prevRules = [...store.rules];
+    const nextRules = prevRules.map((r) => r.id === id ? { ...r, enabled: !r.enabled } : r);
+    try {
+      const res = await bridge.saveRules(nextRules);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = nextRules;
+    } catch (err) {
+      store.rules = prevRules;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async deleteRule(id) {
     const prevRules = [...store.rules];
-    store.rules = store.rules.filter((r) => r.id !== id);
-    store.selectedRuleIds.delete(id);
-    if (store.inspector?.type === 'rule' && store.inspector?.id === id) store.inspector = null;
-    await bridge.saveRules(store.rules);
-    showUndoToast(t('toast.ruleDeleted'), async () => {
+    const nextRules = prevRules.filter((r) => r.id !== id);
+    try {
+      const res = await bridge.saveRules(nextRules);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = nextRules;
+      store.selectedRuleIds.delete(id);
+      if (store.inspector?.type === 'rule' && store.inspector?.id === id) store.inspector = null;
+      showUndoToast(t('toast.ruleDeleted'), async () => {
+        const undoRes = await bridge.saveRules(prevRules);
+        if (isErrorPayload(undoRes)) throw new Error(undoRes.error);
+        store.rules = prevRules;
+      });
+    } catch (err) {
       store.rules = prevRules;
-      await bridge.saveRules(store.rules);
-    });
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async reorderRules(fromId, toId) {
-    const list = [...store.rules];
+    const prevRules = [...store.rules];
+    const list = [...prevRules];
     const fromIdx = list.findIndex((r) => r.id === fromId);
     const toIdx = list.findIndex((r) => r.id === toId);
     if (fromIdx < 0 || toIdx < 0) return;
     const [moved] = list.splice(fromIdx, 1);
     list.splice(toIdx, 0, moved);
-    store.rules = list;
-    await bridge.saveRules(store.rules);
+    try {
+      const res = await bridge.saveRules(list);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = list;
+    } catch (err) {
+      store.rules = prevRules;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async batchToggleRules(enabled) {
-    store.rules = store.rules.map((r) => store.selectedRuleIds.has(r.id) ? { ...r, enabled } : r);
-    await bridge.saveRules(store.rules);
+    const prevRules = [...store.rules];
+    const nextRules = prevRules.map((r) => store.selectedRuleIds.has(r.id) ? { ...r, enabled } : r);
+    try {
+      const res = await bridge.saveRules(nextRules);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = nextRules;
+    } catch (err) {
+      store.rules = prevRules;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async batchDeleteRules() {
     const prevRules = [...store.rules];
     const count = store.selectedRuleIds.size;
-    store.rules = store.rules.filter((r) => !store.selectedRuleIds.has(r.id));
-    store.selectedRuleIds.clear();
-    await bridge.saveRules(store.rules);
-    showUndoToast(t('toast.rulesBatchDeleted', { count }), async () => {
+    const nextRules = prevRules.filter((r) => !store.selectedRuleIds.has(r.id));
+    try {
+      const res = await bridge.saveRules(nextRules);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = nextRules;
+      store.selectedRuleIds.clear();
+      showUndoToast(t('toast.rulesBatchDeleted', { count }), async () => {
+        const undoRes = await bridge.saveRules(prevRules);
+        if (isErrorPayload(undoRes)) throw new Error(undoRes.error);
+        store.rules = prevRules;
+      });
+    } catch (err) {
       store.rules = prevRules;
-      await bridge.saveRules(store.rules);
-    });
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
@@ -348,18 +514,31 @@ const actions = {
         enabled: r.enabled ?? true,
         includeLocalhost: Boolean(r.includeLocalhost),
       }));
-      store.rules = [...store.rules, ...normalized];
-      await bridge.saveRules(store.rules);
+      const prevRules = [...store.rules];
+      const nextRules = [...prevRules, ...normalized];
+      const res = await bridge.saveRules(nextRules);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = nextRules;
       showToast(t('toast.ruleSaved'));
       store.notify('all');
-    } catch { /* ignore invalid json */ }
+    } catch (err) {
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
   },
 
   async addTemplateRule(tplRule) {
+    const prevRules = [...store.rules];
     const newRule = { ...tplRule, id: uid() };
-    store.rules = [...store.rules, newRule];
-    await bridge.saveRules(store.rules);
-    showToast(t('toast.templateAdded', { name: newRule.name }));
+    const nextRules = [...prevRules, newRule];
+    try {
+      const res = await bridge.saveRules(nextRules);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.rules = nextRules;
+      showToast(t('toast.templateAdded', { name: newRule.name }));
+    } catch (err) {
+      store.rules = prevRules;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
@@ -381,38 +560,68 @@ const actions = {
   },
 
   async saveProxy(proxy) {
-    const idx = store.proxies.findIndex((p) => p.id === proxy.id);
-    if (idx >= 0) store.proxies[idx] = proxy;
+    const prevProxies = [...store.proxies];
+    const prevDefaultId = store.defaultProxyId;
+    const nextProxies = [...prevProxies];
+    let nextDefaultId = prevDefaultId;
+    const idx = nextProxies.findIndex((p) => p.id === proxy.id);
+    if (idx >= 0) nextProxies[idx] = proxy;
     else {
-      store.proxies = [...store.proxies, proxy];
-      if (!store.defaultProxyId) store.defaultProxyId = proxy.id;
+      nextProxies.push(proxy);
+      if (!nextDefaultId) nextDefaultId = proxy.id;
     }
-    await bridge.saveProxies(store.proxies, store.defaultProxyId);
-    store.inspector = null;
-    showToast(t('toast.proxySaved'));
+    try {
+      const res = await bridge.saveProxies(nextProxies, nextDefaultId);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.proxies = nextProxies;
+      store.defaultProxyId = nextDefaultId;
+      store.inspector = null;
+      showToast(t('toast.proxySaved'));
+    } catch (err) {
+      store.proxies = prevProxies;
+      store.defaultProxyId = prevDefaultId;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async deleteProxy(id) {
     const prevProxies = [...store.proxies];
     const prevDefaultId = store.defaultProxyId;
-    store.proxies = store.proxies.filter((p) => p.id !== id);
-    if (store.defaultProxyId === id) store.defaultProxyId = store.proxies[0]?.id || null;
-    if (store.inspector?.id === id) store.inspector = null;
-    await bridge.saveProxies(store.proxies, store.defaultProxyId);
-    showUndoToast(t('toast.proxyDeleted'), async () => {
+    const nextProxies = prevProxies.filter((p) => p.id !== id);
+    const nextDefaultId = prevDefaultId === id ? (nextProxies[0]?.id || null) : prevDefaultId;
+    try {
+      const res = await bridge.saveProxies(nextProxies, nextDefaultId);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.proxies = nextProxies;
+      store.defaultProxyId = nextDefaultId;
+      if (store.inspector?.id === id) store.inspector = null;
+      showUndoToast(t('toast.proxyDeleted'), async () => {
+        const undoRes = await bridge.saveProxies(prevProxies, prevDefaultId);
+        if (isErrorPayload(undoRes)) throw new Error(undoRes.error);
+        store.proxies = prevProxies;
+        store.defaultProxyId = prevDefaultId;
+      });
+    } catch (err) {
       store.proxies = prevProxies;
       store.defaultProxyId = prevDefaultId;
-      await bridge.saveProxies(store.proxies, store.defaultProxyId);
-    });
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
   async setDefaultProxy(id) {
-    store.defaultProxyId = id;
-    await bridge.saveProxies(store.proxies, store.defaultProxyId);
-    const p = store.proxies.find((x) => x.id === id);
-    if (p) showToast(t('toast.defaultChanged', { name: proxyDisplayName(p) }));
+    const prevDefaultId = store.defaultProxyId;
+    try {
+      const res = await bridge.saveProxies(store.proxies, id);
+      if (isErrorPayload(res)) throw new Error(res.error);
+      store.defaultProxyId = id;
+      const p = store.proxies.find((x) => x.id === id);
+      if (p) showToast(t('toast.defaultChanged', { name: proxyDisplayName(p) }));
+    } catch (err) {
+      store.defaultProxyId = prevDefaultId;
+      showToast(t('toast.saveFailed', { error: extractErrorMessage(err) }));
+    }
     store.notify('all');
   },
 
@@ -559,6 +768,7 @@ bridge.subscribe((event, payload) => {
     store.notify('activity');
   } else if (event === 'state_patch' && payload && typeof payload === 'object') {
     Object.assign(store, payload);
+    applyEnginePatch(payload);
     store.notify('all');
   }
 });
@@ -566,7 +776,11 @@ bridge.subscribe((event, payload) => {
 async function bootstrap() {
   store.applyAppearance();
   const initial = await bridge.getInitialState();
-  Object.assign(store, initial);
+  applyProfileState(initial);
+  applyEnginePatch(initial);
+  if (Array.isArray(store.storageNotices) && store.storageNotices.length > 0) {
+    showToast(store.storageNotices[0].message);
+  }
   render('all');
 }
 

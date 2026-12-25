@@ -103,7 +103,7 @@ export function mountSettings(root, actions) {
           <div class="settings-row">
             <div>
               <div class="settings-row-title">${esc(t('settings.startup'))}</div>
-              <div class="settings-row-desc">${esc(t('settings.startupDesc'))}</div>
+              <div class="settings-row-desc" id="set-sw-startup-desc">${esc(t('settings.startupDesc'))}</div>
             </div>
             <button class="switch" id="set-sw-startup"></button>
           </div>
@@ -174,7 +174,10 @@ export function mountSettings(root, actions) {
     const val = e.target.value.trim() || 'https://api.ip.sb/geoip';
     actions.updateSetting('exitIpEndpoint', val);
   });
-  root.querySelector('#set-sw-startup')?.addEventListener('click', () => actions.updateSetting('runAtStartup', !store.runAtStartup));
+  root.querySelector('#set-sw-startup')?.addEventListener('click', () => {
+    if (store.runAtStartupSupported === false) return;
+    actions.updateSetting('runAtStartup', !store.runAtStartup);
+  });
   root.querySelector('#set-sw-tray')?.addEventListener('click', () => actions.updateSetting('closeToTray', !store.closeToTray));
   root.querySelector('#set-open-activity')?.addEventListener('click', () => actions.navigate('activity'));
   root.querySelector('#set-check-update')?.addEventListener('click', () => actions.checkUpdates());
@@ -209,7 +212,16 @@ export function updateSettings(root) {
   if (endpointInput && document.activeElement !== endpointInput) {
     endpointInput.value = store.exitIpEndpoint || 'https://api.ip.sb/geoip';
   }
-  setSw('#set-sw-startup', store.runAtStartup);
+  const startupSupported = store.runAtStartupSupported !== false;
+  const startupSw = root.querySelector('#set-sw-startup');
+  if (startupSw) {
+    startupSw.disabled = !startupSupported;
+    startupSw.classList.toggle('on', Boolean(startupSupported && store.runAtStartup));
+  }
+  const startupDesc = root.querySelector('#set-sw-startup-desc');
+  if (startupDesc) {
+    setText(startupDesc, startupSupported ? t('settings.startupDesc') : t('settings.startupUnsupportedDesc'));
+  }
   setSw('#set-sw-tray', store.closeToTray);
 
   const alertCount = store.activityLogs.filter((l) => l.level === 'ERROR' || l.level === 'WARN').length;

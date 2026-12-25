@@ -26,3 +26,8 @@ run_test flowfailure_tests.swift "$EXT/FlowFailure.swift"
 run_test diagnostics_tests.swift "$EXT/ProviderDiagnostics.swift"
 run_test logfilter_tests.swift "$APP/LogFilter.swift"
 run_test cli_tests.swift "$APP/CLIArguments.swift" "$APP/CLIProfile.swift" "$APP/CLIText.swift" "$APP/DefaultProxy.swift" "$APP/ProxyChain.swift"
+
+cp "$HERE/shared_rules_tests.swift" "$TMP/main.swift"
+swiftc -o "$TMP/test" "$EXT/AppProxyProvider.swift" "$EXT/DNSMapStore.swift" "$EXT/FlowFailure.swift" "$EXT/ProviderDiagnostics.swift" "$HERE/../../../tests/SharedSuite.swift" "$TMP/main.swift" -framework NetworkExtension 2>"$TMP/build.log" \
+    || { echo "build failed for shared_rules_tests.swift"; grep -E "error:" "$TMP/build.log" | head; exit 1; }
+"$TMP/test" "$HERE/../../../tests/shared_rule_cases.json"

@@ -57,7 +57,40 @@ final class WebBridgeHandler: NSObject, WKScriptMessageHandler {
         }
     }
 
+    private var savingRouting = false
+
+    private func applyRouting(rules: [[String: Any]], configs: [ProxyBridgeViewModel.ProxyConfig],
+                              defaultId: String?) async throws {
+        let ids = configs.map { $0.id }
+        guard Set(ids).count == ids.count, !ids.contains(""),
+              defaultId.map({ ids.contains($0) }) ?? true,
+              ProxyChain.problems(in: configs).isEmpty,
+              configs.allSatisfy({ $0.isChain || (!$0.host.isEmpty && (1...65535).contains($0.port)) }),
+              rules.allSatisfy({ rule in
+                  guard let action = rule["action"] as? String else { return false }
+                  return ["BLOCK", "DIRECT", "DEFAULT"].contains(action) || ids.contains(action)
+              }) else { throw saveError("Invalid proxy, chain or rule target") }
+        _ = try JSONEncoder().encode(configs)
+        guard let session = viewModel.tunnelSession else { return }
+        let action = DefaultProxy.effectiveAction(defaultId: defaultId, proxyIds: ids)
+        let ok = await withCheckedContinuation { continuation in
+            RuleManager.applyRules(session: session, rules: viewModel.isPaused ? [] : rules,
+                                   defaultAction: action, configs: ProxyChain.messages(configs)) { accepted, _ in
+                continuation.resume(returning: accepted)
+            }
+        }
+        guard ok else { throw saveError("Routing update failed. Check that the network extension is up to date.") }
+    }
+
+    private func saveError(_ message: String) -> NSError {
+        NSError(domain: "ProxyBridge.Routing", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
     private func handle(method: String, params: [String: Any]) async throws -> Any {
+        if savingRouting && ["save_rules", "save_proxies", "switch_profile", "rename_profile", "create_profile",
+                             "import_profile", "delete_profile", "set_engine_enabled"].contains(method) {
+            throw saveError("Another routing update is in progress")
+        }
         switch method {
         case "get_initial_state":
             return initialStateDict()
@@ -106,19 +139,29 @@ final class WebBridgeHandler: NSObject, WKScriptMessageHandler {
             return profileStateDict()
 
         case "save_rules":
-            let rawRules = params["rules"] as? [[String: Any]] ?? []
-            let savedDicts = rawRules.map { self.mapRuleFromWeb($0).toDict() }
-            UserDefaults.standard.set(savedDicts, forKey: "proxyRules")
-            if let session = viewModel.tunnelSession, !viewModel.isPaused {
-                RuleManager.resyncRules(session: session) { _, _ in }
+            guard let raw = params["rules"] as? [[String: Any]],
+                  raw.allSatisfy({ $0["action"] is String && $0["protocol"] is String }) else {
+                throw saveError("Invalid rule list")
             }
+            savingRouting = true
+            defer { savingRouting = false }
+            let rules = raw.map { mapRuleFromWeb($0).toDict() }
+            try await applyRouting(rules: rules, configs: viewModel.proxyConfigs, defaultId: viewModel.defaultProxyId)
+            UserDefaults.standard.set(rules, forKey: "proxyRules")
             return ["ok": true]
 
         case "save_proxies":
-            let rawProxies = params["proxies"] as? [[String: Any]] ?? []
-            let configs = rawProxies.compactMap { self.mapProxyFromWeb($0) }
-            let defaultId = params["defaultProxyId"] as? String
-            viewModel.replaceProxyConfigs(configs, defaultId: defaultId)
+            guard let raw = params["proxies"] as? [[String: Any]] else { throw saveError("Invalid proxy list") }
+            savingRouting = true
+            defer { savingRouting = false }
+            let configs = try raw.map { item -> ProxyBridgeViewModel.ProxyConfig in
+                guard let proxy = mapProxyFromWeb(item) else { throw saveError("Invalid proxy entry") }
+                return proxy
+            }
+            let id = params["defaultProxyId"] as? String
+            let rules = UserDefaults.standard.array(forKey: "proxyRules") as? [[String: Any]] ?? []
+            try await applyRouting(rules: rules, configs: configs, defaultId: id)
+            viewModel.replaceProxyConfigs(configs, defaultId: id, alreadyApplied: true)
             return ["ok": true]
 
         case "save_log_filters":
