@@ -1,6 +1,6 @@
 [package]
 name = "proxybridge-desktop"
-version = "4.4.0"
+version = "4.4.1"
 edition = "2021"
 description = "Unified Tauri v2 desktop shell for ProxyBridge (Windows & Linux)"
 license = "MIT"

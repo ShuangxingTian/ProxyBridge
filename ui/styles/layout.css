@@ -181,6 +181,31 @@
   color: var(--accent);
 }
 
+.nav-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--warn-fg);
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  pointer-events: none;
+}
+
+.nav-status-dot.error {
+  background: var(--block-fg);
+}
+
+.nav-status-dot.warn {
+  background: var(--warn-fg);
+}
+
+.sidebar.expanded .nav-status-dot {
+  position: static;
+  margin-left: auto;
+}
+
 /* Hover Tooltip ONLY when sidebar is collapsed */
 .sidebar:not(.expanded) .rail-btn[data-tooltip]::after {
   content: attr(data-tooltip);

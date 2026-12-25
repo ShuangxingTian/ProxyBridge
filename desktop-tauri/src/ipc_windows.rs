@@ -611,6 +611,8 @@ impl EngineBackend for WindowsIpc {
     }
 
     fn reconnect(&self) -> Result<EngineStateInfo, String> {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.started.store(false, Ordering::SeqCst);
         if let Ok(mut g) = self.ctl.lock() {
             *g = None;
         }

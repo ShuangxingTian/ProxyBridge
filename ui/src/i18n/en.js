@@ -9,6 +9,7 @@ export default {
   'nav.settings': 'Settings',
   'sidebar.expand': 'Expand sidebar',
   'sidebar.collapse': 'Collapse sidebar',
+  'sidebar.engineIssue': 'Engine needs attention: {error}',
 
   // Status & Profiles
   'status.running': 'Running',
@@ -305,6 +306,7 @@ export default {
   'common.close': 'Close',
   'common.cancel': 'Cancel',
   'common.confirm': 'Confirm',
+  'common.saving': 'Saving...',
   'common.copied': 'Copied to clipboard',
   'common.undo': 'Undo',
   'common.more': 'More',

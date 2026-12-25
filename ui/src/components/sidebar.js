@@ -33,6 +33,7 @@ export function mountSidebar(actions) {
         <button class="rail-btn" data-nav="${item.id}" data-tooltip="${esc(item.label)}" aria-label="${esc(item.label)}">
           <span class="nav-icon">${icon(item.icon, 16)}</span>
           <span class="rail-label">${esc(item.label)}</span>
+          ${item.id === 'overview' ? '<span class="nav-status-dot" id="sb-engine-dot" hidden></span>' : ''}
           ${item.hasBadge ? `<span class="nav-badge" id="sb-badge-${item.id}" hidden></span>` : ''}
         </button>
       `).join('')}
@@ -105,6 +106,23 @@ export function updateSidebar() {
   setBadge('connections', focusedCount);
   setBadge('rules', activeRuleCount);
   setBadge('proxies', proxyCount);
+
+  const engineStatus = store.engineStatus || (store.engineEnabled ? 'running' : 'stopped');
+  const engineDot = el.querySelector('#sb-engine-dot');
+  const overviewBtn = el.querySelector('[data-nav="overview"]');
+  const isEngineErr = engineStatus === 'disconnected' || engineStatus === 'failed';
+  if (engineDot) {
+    engineDot.classList.toggle('error', isEngineErr);
+    engineDot.classList.toggle('warn', engineStatus === 'stopped');
+    engineDot.hidden = !isEngineErr && engineStatus !== 'stopped';
+  }
+  if (overviewBtn) {
+    const tip = isEngineErr
+      ? t('sidebar.engineIssue', { error: store.engineError || engineStatus })
+      : t('nav.overview');
+    overviewBtn.setAttribute('data-tooltip', tip);
+    overviewBtn.setAttribute('aria-label', tip);
+  }
 
   // Theme button sits above Settings; single icon matching current mode
   const isDark = document.documentElement.dataset.theme === 'dark';

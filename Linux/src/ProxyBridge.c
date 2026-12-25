@@ -680,11 +680,50 @@ bool ProxyBridge_ReplaceProfile(const struct pbp_profile *p, char *err, size_t e
     if (!rules || !views || !saved) { set_err(err, en, "out of memory"); goto done; }
     for (size_t i = 0; i < p->nproxies; ++i) {
         const struct pbp_proxy *x = &p->proxies[i];
-        if (x->type != PROXY_TYPE_CHAIN && !valid_proxy(x->host, x->port, err, en)) goto done;
+        if (x->id == 0) { set_err(err, en, "proxy '%s' has invalid id 0", x->name ? x->name : ""); goto done; }
+        for (size_t j = 0; j < i; ++j) {
+            if (p->proxies[j].id == x->id) { set_err(err, en, "duplicate proxy id %u", x->id); goto done; }
+        }
+        if (x->type != PROXY_TYPE_CHAIN) {
+            if (!valid_proxy(x->host, x->port, err, en)) goto done;
+        } else {
+            if (x->nhops < 2 || x->nhops > PB_MAX_HOPS) {
+                set_err(err, en, "chain '%s' must contain 2 to %d hops", x->name ? x->name : "", PB_MAX_HOPS);
+                goto done;
+            }
+            for (int k = 0; k < x->nhops; ++k) {
+                uint32_t hid = x->hops[k];
+                if (hid == 0 || hid == x->id) {
+                    set_err(err, en, "chain '%s' contains invalid hop id %u", x->name ? x->name : "", hid);
+                    goto done;
+                }
+                const struct pbp_proxy *target = NULL;
+                for (size_t j = 0; j < p->nproxies; ++j) {
+                    if (p->proxies[j].id == hid) { target = &p->proxies[j]; break; }
+                }
+                if (!target) {
+                    set_err(err, en, "chain '%s' references missing hop id %u", x->name ? x->name : "", hid);
+                    goto done;
+                }
+                if (target->type == PROXY_TYPE_CHAIN) {
+                    set_err(err, en, "chain '%s' cannot reference nested chain id %u", x->name ? x->name : "", hid);
+                    goto done;
+                }
+            }
+        }
+    }
+    if (p->default_proxy_id != 0 && mapped_id(p, p->default_proxy_id, 1) == 0) {
+        set_err(err, en, "default proxy id %u does not exist", p->default_proxy_id);
+        goto done;
     }
     for (; count < p->nrules; ++count) {
         const struct pbp_rule *r = &p->rules[count];
         if (!pb_rule_parse(&rules[count], r->process, r->hosts, r->ports, err, en)) goto done;
+        if (r->action == RULE_ACTION_PROXY && r->proxy_id != 0 && mapped_id(p, r->proxy_id, 1) == 0) {
+            pb_rule_free(&rules[count]);
+            set_err(err, en, "rule %zu references missing proxy id %u", count + 1, r->proxy_id);
+            goto done;
+        }
         rules[count].enabled = r->enabled;
         rules[count].localhost = r->localhost;
         rules[count].protocol = (RuleProtocol)r->protocol;
@@ -730,6 +769,7 @@ bool ProxyBridge_ReplaceProfile(const struct pbp_profile *p, char *err, size_t e
         G.rules = old_rules;
         G.nrules = old_count;
         G.views = old_views;
+        if (old_views && old_count > 0) memset(old_views, 0, old_count * sizeof *old_views);
         populate_views_locked();
         G.nviews = old_nviews;
         int rc = pb_bpf_sync(G.views, G.nviews);

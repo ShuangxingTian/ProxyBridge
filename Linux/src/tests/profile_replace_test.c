@@ -30,6 +30,21 @@ int main(void)
     assert(!ProxyBridge_ReplaceProfile(&p, err, sizeof err));
     verify_chain();
     p.rules[0].ports = old;
+    // Invalid chain hop, invalid default proxy, and dangling rule proxy_id must all fail without mutating active state.
+    p.proxies[2].hops[1] = 99;
+    assert(!ProxyBridge_ReplaceProfile(&p, err, sizeof err));
+    verify_chain();
+    p.proxies[2].hops[1] = 1;
+    p.default_proxy_id = 77;
+    assert(!ProxyBridge_ReplaceProfile(&p, err, sizeof err));
+    verify_chain();
+    p.default_proxy_id = 3;
+    p.rules[0].action = RULE_ACTION_PROXY;
+    p.rules[0].proxy_id = 88;
+    assert(!ProxyBridge_ReplaceProfile(&p, err, sizeof err));
+    verify_chain();
+    p.rules[0].action = RULE_ACTION_BLOCK;
+    p.rules[0].proxy_id = 0;
     ProxyBridge_BeginBatch();
     assert(!ProxyBridge_ReplaceProfile(&p, err, sizeof err));
     ProxyBridge_EndBatch();

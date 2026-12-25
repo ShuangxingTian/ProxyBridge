@@ -9,6 +9,7 @@ export default {
   'nav.settings': '设置',
   'sidebar.expand': '展开侧栏',
   'sidebar.collapse': '收起侧栏',
+  'sidebar.engineIssue': '引擎状态异常：{error}',
 
   // Status & Profiles
   'status.running': '运行中',
@@ -305,6 +306,7 @@ export default {
   'common.close': '关闭',
   'common.cancel': '取消',
   'common.confirm': '确认',
+  'common.saving': '保存中...',
   'common.copied': '已复制到剪贴板',
   'common.undo': '撤销',
   'common.more': '更多',

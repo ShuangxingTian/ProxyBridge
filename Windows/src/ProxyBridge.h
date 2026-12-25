@@ -66,6 +66,7 @@ PROXYBRIDGE_API BOOL ProxyBridge_DeleteRule(UINT32 rule_id);
 PROXYBRIDGE_API BOOL ProxyBridge_EditRule(UINT32 rule_id, const char* process_name, const char* target_hosts, const char* target_ports, const char* target_domains, RuleProtocol protocol, RuleAction action, UINT32 proxy_config_id, BOOL localhost_via_proxy);
 PROXYBRIDGE_API BOOL ProxyBridge_MoveRuleToPosition(UINT32 rule_id, UINT32 new_position);  // Move rule to specific position (1=first, 2=second, etc)
 PROXYBRIDGE_API UINT32 ProxyBridge_GetRulePosition(UINT32 rule_id);  // Get current position of rule in list (1-based)
+PROXYBRIDGE_API BOOL ProxyBridge_RuleTransaction(UINT32 op);  // 1 = begin stage, 2 = commit staged list, 3 = discard staged list
 // Live connections: the flows ProxyBridge is relaying right now (proxied TCP connections and proxied UDP flows).
 // Direct and blocked traffic is not part of it - the engine never sees its data.
 #define PB_FLOWS_MAX 400

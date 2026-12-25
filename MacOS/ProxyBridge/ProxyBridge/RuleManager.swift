@@ -1,10 +1,19 @@
 import Foundation
 import NetworkExtension
 
+/// Abstraction over `NETunnelProviderSession` so IPC timeout, error propagation,
+/// and old-extension compatibility can be unit-tested without a live extension.
+protocol ProviderMessageTransport: AnyObject {
+    func sendProviderMessage(_ messageData: Data, responseHandler: ((Data?) -> Void)?) throws
+}
+
+extension NETunnelProviderSession: ProviderMessageTransport {}
+
 struct RuleManager {
-    
+    static let defaultTimeout: TimeInterval = 10.0
+
     static func addRule(
-        session: NETunnelProviderSession,
+        session: ProviderMessageTransport,
         processNames: String,
         targetHosts: String,
         targetPorts: String,
@@ -35,56 +44,105 @@ struct RuleManager {
             }
         }
     }
-    
+
     static func clearRules(
-        session: NETunnelProviderSession,
+        session: ProviderMessageTransport,
+        timeout: TimeInterval = defaultTimeout,
         completion: @escaping (Bool, String) -> Void
     ) {
-        sendMessage(session: session, action: "clearRules", params: [:]) { success, result in
+        sendMessage(session: session, action: "clearRules", params: [:], timeout: timeout) { success, result in
             let message = success
                 ? "Cleared \(result?["cleared"] as? Int ?? 0) rule(s)"
                 : (result?["message"] as? String ?? "Unknown error")
             completion(success, message)
         }
     }
-    
-    private static func sendMessage(
-        session: NETunnelProviderSession,
+
+    /// Sends a message to the network extension with a hard timeout so callers
+    /// never hang waiting for an unresponsive or outdated extension.
+    /// Completion is guaranteed to run at most once.
+    static func sendMessage(
+        session: ProviderMessageTransport,
         action: String,
         params: [String: Any],
+        timeout: TimeInterval = defaultTimeout,
         completion: @escaping (Bool, [String: Any]?) -> Void
     ) {
         var message = params
         message["action"] = action
-        
+
         guard let data = try? JSONSerialization.data(withJSONObject: message) else {
-            completion(false, nil)
+            completion(false, ["status": "error", "message": "Failed to encode IPC message for '\(action)'"])
             return
         }
-        
-        do {
-            try session.sendProviderMessage(data) { response in
-            guard let responseData = response,
-                  let result = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
-                  let status = result["status"] as? String else {
-                completion(false, nil)
+
+        let lock = NSLock()
+        var finished = false
+        var timeoutItem: DispatchWorkItem?
+
+        let finish: (Bool, [String: Any]?) -> Void = { ok, payload in
+            lock.lock()
+            if finished {
+                lock.unlock()
                 return
             }
-            
-            completion(status == "ok", result)
+            finished = true
+            let item = timeoutItem
+            timeoutItem = nil
+            lock.unlock()
+            item?.cancel()
+            completion(ok, payload)
+        }
+
+        if timeout > 0 {
+            let item = DispatchWorkItem {
+                finish(false, [
+                    "status": "error",
+                    "message": "Timed out waiting for network extension response to '\(action)'"
+                ])
             }
-        } catch { completion(false, nil) }
+            lock.lock()
+            timeoutItem = item
+            lock.unlock()
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeout, execute: item)
+        }
+
+        do {
+            try session.sendProviderMessage(data) { response in
+                guard let responseData = response else {
+                    finish(false, [
+                        "status": "error",
+                        "message": "Network extension did not handle '\(action)' (extension may be outdated or disconnected)"
+                    ])
+                    return
+                }
+                guard let result = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
+                      let status = result["status"] as? String else {
+                    finish(false, [
+                        "status": "error",
+                        "message": "Malformed response from network extension for '\(action)'"
+                    ])
+                    return
+                }
+                finish(status == "ok", result)
+            }
+        } catch {
+            finish(false, [
+                "status": "error",
+                "message": "Failed to send '\(action)' to network extension: \(error.localizedDescription)"
+            ])
+        }
     }
-    
+
     static func resyncRules(
-        session: NETunnelProviderSession,
+        session: ProviderMessageTransport,
         completion: @escaping (Bool, Int) -> Void
     ) {
         applyRulesFromUserDefaults(session: session, completion: completion)
     }
 
     static func loadRulesFromUserDefaults(
-        session: NETunnelProviderSession,
+        session: ProviderMessageTransport,
         completion: @escaping (Bool, Int) -> Void
     ) {
         applyRulesFromUserDefaults(session: session, completion: completion)
@@ -93,7 +151,7 @@ struct RuleManager {
     // the whole saved list goes to the extension in one message and replaces the
     // running list atomically, so there is no moment where rules are missing
     private static func applyRulesFromUserDefaults(
-        session: NETunnelProviderSession,
+        session: ProviderMessageTransport,
         completion: @escaping (Bool, Int) -> Void
     ) {
         let rules = UserDefaults.standard.array(forKey: "proxyRules") as? [[String: Any]] ?? []
@@ -111,15 +169,35 @@ struct RuleManager {
         return DefaultProxy.effectiveAction(defaultId: UserDefaults.standard.string(forKey: "defaultProxyId"), proxyIds: ids)
     }
 
-    // replaces the extension's rule list with these rules (as saved by the app). also used
-    // by the command line, which has its rules in memory instead of in the preferences
-    // rules with the action "DEFAULT" are given defaultAction (a proxy id, or DIRECT) first
+    /// Backwards-compatible overload used by CLI and ViewModel.
     static func applyRules(
-        session: NETunnelProviderSession,
+        session: ProviderMessageTransport,
         rules savedRules: [[String: Any]],
         defaultAction: String,
         configs: [[String: Any]]? = nil,
+        timeout: TimeInterval = defaultTimeout,
         completion: @escaping (Bool, Int) -> Void
+    ) {
+        applyRules(
+            session: session,
+            rules: savedRules,
+            defaultAction: defaultAction,
+            configs: configs,
+            timeout: timeout
+        ) { ok, count, _ in
+            completion(ok, count)
+        }
+    }
+
+    /// Replaces the extension's rule list (and optionally proxy configs atomically via `replaceRouting`),
+    /// propagating a human-readable error message on rejection, partial apply, or timeout.
+    static func applyRules(
+        session: ProviderMessageTransport,
+        rules savedRules: [[String: Any]],
+        defaultAction: String,
+        configs: [[String: Any]]? = nil,
+        timeout: TimeInterval = defaultTimeout,
+        completion: @escaping (Bool, Int, String?) -> Void
     ) {
         let rules = DefaultProxy.resolve(savedRules, to: defaultAction)
         let payload: [[String: Any]] = rules.map { rule in
@@ -136,13 +214,24 @@ struct RuleManager {
 
         var params: [String: Any] = ["rules": payload]
         if let configs { params["configs"] = configs }
-        sendMessage(session: session, action: configs == nil ? "setRules" : "replaceRouting",
-                    params: params) { success, result in
+        let action = configs == nil ? "setRules" : "replaceRouting"
+        sendMessage(session: session, action: action, params: params, timeout: timeout) { success, result in
             let count = result?["count"] as? Int ?? -1
-            let complete = success && count == payload.count && (result?["skipped"] as? Int ?? 0) == 0
-            DispatchQueue.main.async { completion(complete, max(count, 0)) }
+            let skipped = result?["skipped"] as? Int ?? 0
+            let complete = success && count == payload.count && skipped == 0
+            let errMsg: String?
+            if complete {
+                errMsg = nil
+            } else if let msg = result?["message"] as? String, !msg.isEmpty {
+                errMsg = msg
+            } else if skipped > 0 || (success && count != payload.count) {
+                errMsg = "Extension only applied \(max(count, 0))/\(payload.count) rule(s) (skipped \(skipped))"
+            } else {
+                errMsg = "Routing update failed. Check that the network extension is up to date."
+            }
+            DispatchQueue.main.async {
+                completion(complete, max(count, 0), errMsg)
+            }
         }
     }
-
-
 }

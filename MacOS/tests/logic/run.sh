@@ -31,3 +31,8 @@ cp "$HERE/shared_rules_tests.swift" "$TMP/main.swift"
 swiftc -o "$TMP/test" "$EXT/AppProxyProvider.swift" "$EXT/DNSMapStore.swift" "$EXT/FlowFailure.swift" "$EXT/ProviderDiagnostics.swift" "$HERE/../../../tests/SharedSuite.swift" "$TMP/main.swift" -framework NetworkExtension 2>"$TMP/build.log" \
     || { echo "build failed for shared_rules_tests.swift"; grep -E "error:" "$TMP/build.log" | head; exit 1; }
 "$TMP/test" "$HERE/../../../tests/shared_rule_cases.json"
+
+cp "$HERE/routing_ipc_tests.swift" "$TMP/main.swift"
+swiftc -o "$TMP/test" "$EXT/AppProxyProvider.swift" "$EXT/DNSMapStore.swift" "$EXT/FlowFailure.swift" "$EXT/ProviderDiagnostics.swift" "$APP/RuleManager.swift" "$APP/DefaultProxy.swift" "$TMP/main.swift" -framework NetworkExtension 2>"$TMP/build.log" \
+    || { echo "build failed for routing_ipc_tests.swift"; grep -E "error:" "$TMP/build.log" | head; exit 1; }
+"$TMP/test"
